@@ -15,6 +15,28 @@ async function initializeDatabase() {
      ON CONFLICT (username) DO NOTHING`,
     [env.seedTeacher.username, passwordHash, env.seedTeacher.displayName]
   )
+
+  await pool.query(
+    `INSERT INTO system_settings (key, value)
+     VALUES ('student_registration_requires_approval', 'true'::jsonb)
+     ON CONFLICT (key) DO NOTHING`
+  )
+
+  const groups = [
+    "Đọc hiểu văn bản",
+    "Tiếng Việt",
+    "Viết",
+    "Nghị luận xã hội",
+    "Nghị luận văn học",
+    "Kiến thức văn học",
+  ]
+  for (const name of groups) {
+    await pool.query(
+      `INSERT INTO learning_categories (kind, name) VALUES ('group', $1)
+       ON CONFLICT (kind, name) DO NOTHING`,
+      [name]
+    )
+  }
 }
 
 module.exports = { initializeDatabase }

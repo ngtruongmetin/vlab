@@ -28,7 +28,7 @@ services:
       SEED_TEACHER_NAME: ${SEED_TEACHER_NAME:-Giáo viên VLab}
     volumes:
       - ./backend:/app
-      - /app/node_modules
+      - backend-node-modules:/app/node_modules
     depends_on:
       postgres:
         condition: service_healthy
@@ -43,7 +43,7 @@ services:
       VITE_API_PROXY_TARGET: http://backend:58742
     volumes:
       - ./frontend:/app
-      - /app/node_modules
+      - frontend-node-modules:/app/node_modules
     depends_on:
       - backend
     ports:
@@ -61,3 +61,5 @@ services:
 
 volumes:
   postgres-data:
+  backend-node-modules:
+  frontend-node-modules:

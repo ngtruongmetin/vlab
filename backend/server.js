@@ -6,13 +6,13 @@ const env = require("./config/env")
 const { pool } = require("./config/database")
 const { initializeDatabase } = require("./utils/init")
 const authRoutes = require("./modules/auth/routes")
+const learningRoutes = require("./modules/learning/routes")
 
 async function start() {
   await initializeDatabase()
   const app = express()
   app.set("trust proxy", 1)
   app.use(express.json({ limit: "1mb" }))
-  app.use("/assets", express.static(path.join(__dirname, "assets")))
   app.use(
     session({
       store: new (connectPgSimple(session))({ pool, tableName: "session" }),
@@ -31,6 +31,7 @@ async function start() {
   )
   app.get("/api/health", (_req, res) => res.json({ status: "ok" }))
   app.use("/api/auth", authRoutes)
+  app.use("/api/learning", learningRoutes)
   app.use((req, res) => res.status(404).json({ error: `Không tìm thấy ${req.method} ${req.path}.` }))
   app.use((error, _req, res, _next) => {
     console.error(error)

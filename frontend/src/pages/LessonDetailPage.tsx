@@ -1,0 +1,12 @@
+import { ArrowLeft, DownloadSimple, LinkSimple, NotePencil } from "@phosphor-icons/react"
+import { useEffect, useState } from "react"
+import { Link, useParams } from "react-router-dom"
+import { learningApi, type Lesson } from "../api/learning"
+
+export function LessonDetailPage() {
+  const { slug = "" } = useParams(); const [lesson, setLesson] = useState<Lesson | null>(null); const [error, setError] = useState("")
+  useEffect(() => { void learningApi.lesson(slug).then((data) => setLesson(data.lesson)).catch(() => setError("Bài học không tồn tại hoặc bạn chưa có quyền truy cập.")) }, [slug])
+  if (error) return <section className="page-status"><div><p className="inline-error">{error}</p><Link className="mt-5 inline-block text-sky" to="/hoc-van">Trở lại Học Văn</Link></div></section>
+  if (!lesson) return <section className="page-status">Đang tải bài học...</section>
+  return <article className="mx-auto max-w-4xl px-4 py-10 lg:px-8 lg:py-16"><Link className="back-link" to="/hoc-van"><ArrowLeft size={18} /> Tất cả bài học</Link><div className="lesson-header"><div className="flex flex-wrap gap-2"><span className="lesson-tag">{lesson.grade ? `Lớp ${lesson.grade}` : "Liên khối"}</span>{lesson.group && <span className="lesson-tag">{lesson.group.name}</span>}{lesson.topic && <span className="lesson-tag">{lesson.topic.name}</span>}</div><h1>{lesson.title}</h1>{lesson.summary && <p>{lesson.summary}</p>}<small>Cập nhật bởi {lesson.author}</small></div>{lesson.objectives && <section className="lesson-objectives"><NotePencil size={22} /><div><h2>Mục tiêu bài học</h2><p>{lesson.objectives}</p></div></section>}<div className="lesson-content" dangerouslySetInnerHTML={{ __html: lesson.contentHtml || "" }} />{lesson.resources?.length ? <section className="resource-section"><h2>Học liệu đi kèm</h2><div className="resource-list">{lesson.resources.map((resource) => resource.kind === "link" ? <a key={resource.id} className="resource-item" href={resource.external_url} target="_blank" rel="noreferrer"><LinkSimple size={20} /><span><strong>{resource.title}</strong><small>{resource.description || "Mở liên kết học liệu"}</small></span></a> : <a key={resource.id} className="resource-item" href={`/api/learning/resources/${resource.id}/download`}><DownloadSimple size={20} /><span><strong>{resource.title}</strong><small>{resource.description || resource.original_filename}</small></span></a>)}</div></section> : null}</article>
+}

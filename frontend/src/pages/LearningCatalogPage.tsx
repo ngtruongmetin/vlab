@@ -1,0 +1,17 @@
+import { BookOpenText, Funnel, MagnifyingGlass } from "@phosphor-icons/react"
+import { useCallback, useEffect, useState } from "react"
+import { Link } from "react-router-dom"
+import { learningApi, type Category, type Lesson } from "../api/learning"
+import { Selector } from "../components/Selector"
+
+export function LearningCatalogPage() {
+  const [categories, setCategories] = useState<Category[]>([]); const [lessons, setLessons] = useState<Lesson[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState("")
+  const [q, setQ] = useState(""); const [grade, setGrade] = useState(""); const [groupId, setGroupId] = useState(""); const [topicId, setTopicId] = useState("")
+  const load = useCallback(async () => { setLoading(true); setError(""); try { const data = await learningApi.lessons({ q, grade, groupId, topicId }); setLessons(data.lessons) } catch { setError("Không thể tải danh mục bài học.") } finally { setLoading(false) } }, [q, grade, groupId, topicId])
+  useEffect(() => { void learningApi.catalog().then((data) => setCategories(data.categories)) }, [])
+  useEffect(() => { const timer = window.setTimeout(() => void load(), 200); return () => window.clearTimeout(timer) }, [load])
+  const groups = categories.filter((item) => item.kind === "group"); const topics = categories.filter((item) => item.kind === "topic")
+  return <section className="mx-auto max-w-7xl px-4 py-12 lg:px-8 lg:py-16"><div className="max-w-2xl"><p className="eyebrow">Thư viện học tập</p><h1 className="mt-3 text-4xl font-bold text-ink md:text-5xl">Học Văn</h1><p className="mt-4 text-lg leading-8 text-slate-600">Tìm bài học, kiến thức và học liệu theo hành trình học của em.</p></div><div className="catalog-filter mt-10"><label className="search-field"><MagnifyingGlass size={20} /><input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Tìm theo tên bài học hoặc mô tả" /></label><div className="filter-select"><Funnel size={18} /><Selector label="Khối" value={grade} onChange={setGrade} options={[6, 7, 8, 9].map((value) => ({ value, label: `Lớp ${value}` }))} placeholder="Tất cả khối" /></div><Selector label="Nhóm kiến thức" value={groupId} onChange={setGroupId} options={groups.map((item) => ({ value: item.id, label: item.name }))} placeholder="Tất cả nhóm" /><Selector label="Chủ đề" value={topicId} onChange={setTopicId} options={topics.map((item) => ({ value: item.id, label: item.name }))} placeholder="Tất cả chủ đề" /></div>{error && <p className="inline-error mt-6">{error}</p>}{loading ? <div className="lesson-grid mt-8">{[1, 2, 3].map((item) => <div className="lesson-skeleton" key={item} />)}</div> : lessons.length ? <div className="lesson-grid mt-8">{lessons.map((lesson) => <LessonCard key={lesson.id} lesson={lesson} />)}</div> : <div className="empty-state mt-8"><BookOpenText size={32} /><h2>Chưa tìm thấy bài học phù hợp</h2><p>Thử thay đổi từ khóa hoặc bộ lọc để mở rộng kết quả.</p></div>}</section>
+}
+
+function LessonCard({ lesson }: { lesson: Lesson }) { return <Link className="lesson-card" to={`/hoc-van/${lesson.slug}`}><div className="lesson-card-top"><span>{lesson.grade ? `Lớp ${lesson.grade}` : "Liên khối"}</span>{lesson.group && <span>{lesson.group.name}</span>}</div><h2>{lesson.title}</h2><p>{lesson.summary || "Khám phá nội dung bài học và học liệu liên quan."}</p><div className="lesson-card-bottom"><span>{lesson.topic?.name || "Học Văn"}</span><span>Đọc bài học</span></div></Link> }

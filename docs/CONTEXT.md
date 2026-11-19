@@ -37,6 +37,18 @@ Hai ứng dụng là package độc lập. Chạy lệnh npm bên trong thư m�
 - Không cache response API đã xác thực ở service worker. PWA/offline chỉ được
   thêm khi feature có protocol đồng bộ, idempotency và reconciliation riêng.
 
+## Học Văn MVP
+
+- `backend/modules/learning/routes.js` sở hữu catalog, bài học, học liệu, lớp,
+  danh mục, import học sinh và duyệt đăng ký.
+- Chỉ endpoint download kiểm tra quyền mới được phục vụ tệp học liệu; không mở
+  static route cho `backend/assets/learning`.
+- Lesson có trạng thái `draft`, `published`, `archived`; visibility là `public`,
+  `authenticated`, `grade_or_class` hoặc `teacher_only`.
+- Scope khối/lớp bắt đầu bằng khối. Nếu không chọn lớp, mọi enrollment trong
+  khối được xem; nếu có lớp, học sinh phải thuộc một lớp đã chọn.
+- Nội dung WYSIWYG được sanitize tại backend trước khi lưu hoặc render.
+
 ## Lệnh thường dùng
 
 ```powershell

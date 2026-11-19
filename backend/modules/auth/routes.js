@@ -20,7 +20,7 @@ router.post("/login", async (req, res, next) => {
       return res.status(400).json({ error: "Tên đăng nhập và mật khẩu là bắt buộc." })
     }
     const { rows } = await pool.query(
-      `SELECT id, username, password_hash, display_name, role
+      `SELECT id, username, password_hash, display_name, role, status
        FROM accounts WHERE username = $1 AND is_active = TRUE`,
       [username.trim()]
     )
@@ -28,9 +28,38 @@ router.post("/login", async (req, res, next) => {
     if (!account || !(await bcrypt.compare(password, account.password_hash))) {
       return res.status(401).json({ error: "Tên đăng nhập hoặc mật khẩu không đúng." })
     }
+    if (account.status !== "approved") {
+      return res.status(403).json({ error: "Tài khoản đang chờ giáo viên phê duyệt." })
+    }
     req.session.user = publicUser(account)
     return res.json({ user: req.session.user })
   } catch (error) {
+    return next(error)
+  }
+})
+
+router.post("/register", async (req, res, next) => {
+  try {
+    const { displayName, username, password } = req.body || {}
+    if (![displayName, username, password].every((value) => typeof value === "string" && value.trim())) {
+      return res.status(400).json({ error: "Họ tên, tên đăng nhập và mật khẩu là bắt buộc." })
+    }
+    if (!/^[a-zA-Z0-9._-]{3,64}$/.test(username.trim()) || password.length < 8) {
+      return res.status(400).json({ error: "Tên đăng nhập hoặc mật khẩu chưa hợp lệ." })
+    }
+    const { rows } = await pool.query(
+      `SELECT value FROM system_settings WHERE key = 'student_registration_requires_approval'`
+    )
+    const needsApproval = rows[0]?.value !== false
+    const passwordHash = await bcrypt.hash(password, 12)
+    await pool.query(
+      `INSERT INTO accounts (username, password_hash, display_name, role, status)
+       VALUES ($1, $2, $3, 'student', $4)`,
+      [username.trim(), passwordHash, displayName.trim(), needsApproval ? "pending" : "approved"]
+    )
+    return res.status(201).json({ pending: needsApproval })
+  } catch (error) {
+    if (error.code === "23505") return res.status(409).json({ error: "Tên đăng nhập đã được sử dụng." })
     return next(error)
   }
 })

@@ -1,0 +1,11 @@
+import { useState, type FormEvent } from "react"
+import toast from "react-hot-toast"
+import { Link } from "react-router-dom"
+import api from "../api/api"
+
+export function RegisterPage() {
+  const [displayName, setDisplayName] = useState(""); const [username, setUsername] = useState(""); const [password, setPassword] = useState(""); const [pending, setPending] = useState(false); const [done, setDone] = useState(false)
+  async function submit(event: FormEvent) { event.preventDefault(); setPending(true); try { const { data } = await api.post<{ pending: boolean }>("/auth/register", { displayName, username, password }); setDone(true); toast.success(data.pending ? "Đăng ký đã được gửi." : "Đăng ký thành công.") } catch (error: unknown) { const message = typeof error === "object" && error && "response" in error ? (error as { response?: { data?: { error?: string } } }).response?.data?.error : undefined; toast.error(message || "Không thể đăng ký.") } finally { setPending(false) } }
+  if (done) return <section className="page-status"><div className="empty-state"><h1>Đăng ký thành công</h1><p>Tài khoản của em đang chờ giáo viên phê duyệt. Em sẽ có thể đăng nhập sau khi được duyệt.</p><Link className="button-primary mt-5" to="/dang-nhap">Đến trang đăng nhập</Link></div></section>
+  return <section className="mx-auto grid min-h-[calc(100dvh-4rem)] max-w-7xl place-items-center px-4 py-12"><form onSubmit={submit} className="w-full max-w-md rounded-[24px] border border-sky-100/80 bg-white p-7 shadow-[0_22px_54px_rgba(18,104,179,0.1)]"><p className="eyebrow">Dành cho học sinh</p><h1 className="mt-3 text-3xl font-bold text-ink">Tạo tài khoản VLab</h1><label>Họ và tên<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} required /></label><label>Tên đăng nhập<input value={username} onChange={(event) => setUsername(event.target.value)} minLength={3} required /></label><label>Mật khẩu<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} minLength={8} required /></label><button disabled={pending} className="button-primary mt-6 w-full justify-center" type="submit">{pending ? "Đang gửi..." : "Gửi đăng ký"}</button><Link className="mt-5 block text-center text-sm text-slate-600 hover:text-sky" to="/dang-nhap">Đã có tài khoản? Đăng nhập</Link></form></section>
+}
