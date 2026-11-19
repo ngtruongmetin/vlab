@@ -1,0 +1,3 @@
+import { useAuth } from "../auth/AuthContext"
+
+export function DashboardPage() { const { user } = useAuth(); const isTeacher = user?.role === "teacher"; return <section className="mx-auto max-w-7xl px-4 py-14 lg:px-8"><p className="eyebrow">{isTeacher ? "Góc giáo viên" : "Không gian học tập"}</p><h1 className="mt-3 text-4xl font-bold text-ink">Chào {user?.displayName}</h1><p className="mt-4 max-w-2xl text-lg text-slate-600">{isTeacher ? "Khu vực quản lý học liệu, hoạt động và nội dung sẽ được triển khai theo từng feature." : "Tiến độ học tập, bài luyện và hoạt động của em sẽ xuất hiện ở đây."}</p></section> }
