@@ -1,111 +1,142 @@
-@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap");
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  :root { color: #172a25; background: #f6f5f0; font-synthesis: none; }
   * { @apply box-border; }
-  body { @apply m-0 bg-[#f8fbfd] font-sans antialiased; }
-  button, input { font: inherit; }
-  label { @apply mt-5 block text-sm font-semibold text-slate-700; }
-  input, select, textarea { @apply mt-2 block w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-base outline-none transition duration-200 focus:border-sky focus:ring-4 focus:ring-sky/10; }
+  html { scroll-behavior: smooth; }
+  body { @apply m-0 bg-paper font-sans text-ink antialiased; }
+  button, input, select, textarea { font: inherit; }
+  button { -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { @apply outline-none ring-2 ring-terracotta ring-offset-2 ring-offset-paper; }
+  label { @apply block text-sm font-semibold text-ink; }
+  input, textarea { @apply mt-2 block w-full border border-ink/20 bg-white px-4 py-3 text-base outline-none transition duration-200 placeholder:text-ink/40 focus:border-ink; border-radius: 8px; }
   textarea { @apply resize-y; }
+  ::selection { @apply bg-moss/20 text-ink; }
 }
 
 @layer components {
-  .eyebrow { @apply text-xs font-bold uppercase text-sky; letter-spacing: 0; }
-  .button-primary { @apply inline-flex items-center gap-2 rounded-xl bg-sky px-5 py-3 text-sm font-semibold text-white shadow-[0_8px_18px_rgba(18,104,179,.2)] transition duration-200 hover:-translate-y-0.5 hover:bg-[#0e5797] hover:shadow-[0_12px_24px_rgba(18,104,179,.24)] active:translate-y-px active:shadow-none disabled:cursor-not-allowed disabled:opacity-60; }
-  .button-secondary { @apply inline-flex items-center rounded-xl border border-sky/20 bg-white px-5 py-3 text-sm font-semibold text-sky shadow-[0_4px_12px_rgba(18,104,179,.05)] transition duration-200 hover:-translate-y-0.5 hover:border-sky/45 hover:bg-mist hover:text-ink active:translate-y-px active:shadow-none; }
-  .icon-button { @apply grid size-10 place-items-center rounded-xl text-slate-600 transition duration-200 hover:-translate-y-px hover:bg-mist hover:text-sky active:translate-y-px; }
-  .mobile-link { @apply flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-slate-700 transition hover:bg-mist hover:text-sky; }
-  .page-status { @apply grid min-h-[70dvh] place-items-center px-4 text-center text-slate-600; }
-  .hero-grid { background: linear-gradient(135deg, #eff8fd 0%, #f8fbfd 52%, #f0f8f4 100%); }
-  .hero-visual { @apply relative mx-auto h-[310px] w-full max-w-[430px] overflow-hidden rounded-[28px] border border-white/80 bg-[#d8edf9]; box-shadow: 0 28px 60px rgba(18,104,179,.12), inset 0 1px 0 rgba(255,255,255,.75); }
-  .visual-core, .visual-note { @apply absolute grid place-items-center rounded-full border border-white bg-white text-center font-semibold text-ink; box-shadow: 0 10px 24px rgba(18,104,179,.12), inset 0 1px 0 rgba(255,255,255,.8); }
-  .visual-core { @apply left-1/2 top-1/2 size-28 -translate-x-1/2 -translate-y-1/2 bg-sky text-white; }
-  .visual-note { @apply size-24 text-sm; }
-  .note-one { @apply left-[12%] top-[15%]; }
-  .note-two { @apply bottom-[14%] right-[10%]; }
-  .visual-line { @apply absolute h-px origin-left bg-sky/40; }
-  .line-one { left: 30%; top: 35%; width: 28%; transform: rotate(24deg); }
-  .line-two { left: 55%; top: 57%; width: 29%; transform: rotate(34deg); }
-  .line-three { left: 26%; top: 66%; width: 31%; transform: rotate(-20deg); }
-  .feature-link { @apply rounded-[20px] border border-sky-100/80 bg-white p-6 shadow-[0_4px_12px_rgba(18,104,179,.035)] transition duration-200 hover:-translate-y-1 hover:border-sky/30 hover:shadow-[0_18px_38px_rgba(18,104,179,.11)]; }
-  .feature-link h2 { @apply mt-5 text-xl font-bold text-ink; }
-  .feature-link p { @apply mt-2 leading-7 text-slate-600; }
-  .feature-icon { @apply grid size-12 place-items-center rounded-2xl bg-mist text-sky; }
-  .feature-more { @apply mt-5 inline-flex items-center gap-1 text-sm font-semibold text-sky; }
-  .catalog-filter { @apply grid gap-4 rounded-[20px] border border-sky-100/80 bg-white p-5 shadow-[0_8px_24px_rgba(18,104,179,.05)] md:grid-cols-2 xl:grid-cols-4; }
+  .eyebrow { @apply text-xs font-bold uppercase text-moss; letter-spacing: .08em; }
+  .display-title { @apply font-serif font-semibold leading-[1.03] text-ink; text-wrap: balance; }
+  .button-primary { @apply inline-flex items-center justify-center gap-2 border border-moss bg-moss px-5 py-3 text-sm font-semibold text-white transition duration-200 hover:-translate-y-px hover:bg-ink hover:border-ink active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55; border-radius: 10px; }
+  .button-secondary { @apply inline-flex items-center justify-center gap-2 border border-ink/25 bg-transparent px-5 py-3 text-sm font-semibold text-ink transition duration-200 hover:-translate-y-px hover:border-ink hover:bg-ink hover:text-white active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-55; border-radius: 10px; }
+  .button-danger { @apply inline-flex items-center justify-center gap-2 border border-terracotta/35 px-4 py-2.5 text-sm font-semibold text-terracotta transition hover:bg-terracotta hover:text-white disabled:opacity-55; border-radius: 10px; }
+  .icon-button { @apply grid size-10 place-items-center border border-transparent text-ink/65 transition duration-200 hover:border-ink/20 hover:bg-white hover:text-ink active:scale-95; border-radius: 10px; }
+  .mobile-link { @apply flex items-center gap-3 border-b border-ink/10 px-2 py-3 text-sm font-semibold text-ink/70 transition last:border-b-0 hover:text-terracotta; }
+  .page-status { @apply grid min-h-[70dvh] place-items-center px-4 text-center text-ink/65; }
+  .paper-panel { @apply border border-ink/15 bg-white; border-radius: 6px; }
+  .field-select { @apply relative mt-2 block; }
+  .field-select select { @apply m-0 w-full appearance-none border border-ink/20 bg-white py-3 pl-4 pr-11 text-base text-ink outline-none transition focus:border-ink; border-radius: 8px; }
+  .field-select svg { @apply pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-ink/55; }
+  .catalog-filter { @apply grid gap-x-5 gap-y-4 border-y border-ink/15 py-5 md:grid-cols-2 xl:grid-cols-4; }
   .catalog-filter label { @apply mt-0; }
-  .search-field { @apply flex items-center gap-3 self-end rounded-xl border border-slate-200 px-4 text-slate-500 md:col-span-2 xl:col-span-1; }
+  .search-field { @apply flex items-center gap-3 self-end border border-ink/20 bg-white px-4 text-ink/55 transition focus-within:border-ink md:col-span-2 xl:col-span-1; border-radius: 4px; }
   .search-field input { @apply m-0 border-0 bg-transparent px-0 focus:ring-0; }
-  .filter-select { @apply relative; }
-  .filter-select > svg { @apply absolute left-0 top-0 mt-3.5 text-slate-400; }
-  .filter-select label { @apply pl-7; }
-  .lesson-grid { @apply grid gap-5 md:grid-cols-2 xl:grid-cols-3; }
-  .lesson-card { @apply rounded-[20px] border border-sky-100/80 bg-white p-6 shadow-[0_5px_14px_rgba(18,104,179,.04)] transition duration-200 hover:-translate-y-1 hover:border-sky/30 hover:shadow-[0_18px_38px_rgba(18,104,179,.1)]; }
-  .lesson-card-top, .lesson-card-bottom { @apply flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-sky; }
-  .lesson-card-top span { @apply rounded-full bg-mist px-2.5 py-1; }
-  .lesson-card h2 { @apply mt-5 text-xl font-bold text-ink; }
-  .lesson-card p { @apply mt-3 min-h-14 leading-7 text-slate-600; }
-  .lesson-card-bottom { @apply mt-6 border-t border-slate-100 pt-4 text-slate-500; }
-  .lesson-skeleton { @apply h-64 animate-pulse rounded-[20px] bg-sky-100/50; }
-  .empty-state { @apply grid place-items-center rounded-[20px] border border-dashed border-sky/30 bg-white px-6 py-12 text-center text-slate-600; }
-  .empty-state h2 { @apply mt-3 text-xl font-bold text-ink; }
+  .lesson-grid { @apply grid gap-x-7 gap-y-8 md:grid-cols-2 xl:grid-cols-3; }
+  .lesson-card { @apply block border-t-2 border-ink bg-transparent py-5 transition hover:border-terracotta; }
+  .lesson-card-top, .lesson-card-bottom { @apply flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-moss; }
+  .lesson-card-top span { @apply border border-moss/25 px-2 py-1; border-radius: 2px; }
+  .lesson-card h2 { @apply mt-5 font-serif text-2xl font-semibold leading-tight text-ink; } .lesson-card:hover h2 { @apply text-terracotta; }
+  .lesson-card p { @apply mt-3 min-h-14 leading-7 text-ink/70; }
+  .lesson-card-bottom { @apply mt-6 border-t border-ink/10 pt-4 text-ink/60; }
+  .lesson-skeleton { @apply h-64 animate-pulse bg-ink/10; border-radius: 4px; }
+  .empty-state { @apply grid place-items-center border border-dashed border-ink/25 bg-white px-6 py-12 text-center text-ink/65; border-radius: 6px; }
+  .empty-state h2 { @apply mt-3 font-serif text-2xl font-semibold text-ink; }
   .empty-state p { @apply mt-2 max-w-md leading-7; }
-  .inline-error { @apply rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700; }
-  .back-link { @apply inline-flex items-center gap-2 text-sm font-semibold text-sky hover:text-ink; }
-  .lesson-header { @apply mt-7 rounded-[28px] bg-mist px-6 py-9 md:px-10; }
-  .lesson-header h1 { @apply mt-5 text-4xl font-bold leading-tight text-ink md:text-5xl; }
-  .lesson-header p { @apply mt-4 max-w-2xl text-lg leading-8 text-slate-600; }
-  .lesson-header small { @apply mt-6 block text-sm text-slate-500; }
-  .lesson-tag { @apply rounded-full bg-white px-3 py-1.5 text-xs font-semibold text-sky; }
-  .lesson-objectives { @apply mt-8 flex gap-4 rounded-2xl border border-sky-100 bg-white p-6 shadow-[0_8px_22px_rgba(18,104,179,.05)]; }
-  .lesson-objectives svg { @apply shrink-0 text-sky; }
-  .lesson-objectives h2, .resource-section h2 { @apply text-xl font-bold text-ink; }
-  .lesson-objectives p { @apply mt-2 whitespace-pre-line leading-7 text-slate-600; }
-  .lesson-content { @apply mt-10 text-[1.05rem] leading-8 text-slate-700; }
-  .lesson-content h2 { @apply mt-9 text-2xl font-bold text-ink; }
-  .lesson-content h3 { @apply mt-7 text-xl font-bold text-ink; }
+  .inline-error { @apply border-l-4 border-terracotta bg-terracotta/10 px-4 py-3 text-sm text-ink; }
+  .back-link { @apply inline-flex items-center gap-2 text-sm font-semibold text-moss transition hover:text-terracotta; }
+  .lesson-header { @apply mt-7 border-y border-ink/15 py-9 md:py-12; }
+  .lesson-header h1 { @apply mt-5 font-serif text-4xl font-semibold leading-tight text-ink md:text-6xl; text-wrap: balance; }
+  .lesson-header p { @apply mt-5 max-w-2xl text-lg leading-8 text-ink/70; }
+  .lesson-header small { @apply mt-7 block text-sm text-ink/55; }
+  .lesson-tag { @apply border border-moss/25 bg-moss/5 px-3 py-1.5 text-xs font-semibold text-moss; border-radius: 2px; }
+  .lesson-objectives { @apply mt-8 flex gap-4 border-l-4 border-terracotta bg-white p-6; border-radius: 4px; }
+  .lesson-objectives svg { @apply shrink-0 text-terracotta; }
+  .lesson-objectives h2, .resource-section h2 { @apply font-serif text-2xl font-semibold text-ink; }
+  .lesson-objectives p { @apply mt-2 whitespace-pre-line leading-7 text-ink/70; }
+  .lesson-content { @apply mt-10 text-[1.05rem] leading-8 text-ink/80; }
+  .lesson-content h2 { @apply mt-10 font-serif text-3xl font-semibold text-ink; } .lesson-content h3 { @apply mt-8 font-serif text-2xl font-semibold text-ink; }
   .lesson-content p, .lesson-content ul, .lesson-content ol, .lesson-content blockquote { @apply mt-4; }
   .lesson-content ul { @apply list-disc pl-6; } .lesson-content ol { @apply list-decimal pl-6; }
-  .lesson-content a { @apply font-medium text-sky underline; }
-  .lesson-content blockquote { @apply border-l-4 border-sky/30 pl-5 italic text-slate-600; }
-  .resource-section { @apply mt-12 border-t border-sky-100 pt-8; }
-  .resource-list { @apply mt-5 grid gap-3; }
-  .resource-item { @apply flex items-center gap-4 rounded-2xl border border-sky-100 bg-white p-4 text-sky transition hover:border-sky/40 hover:bg-mist; }
-  .resource-item span { @apply grid gap-1; } .resource-item strong { @apply text-sm text-ink; } .resource-item small { @apply text-sm text-slate-500; }
-  .teacher-heading { @apply flex flex-wrap items-end justify-between gap-5; }
-  .teacher-heading h1 { @apply mt-3 text-4xl font-bold text-ink; } .teacher-heading p { @apply mt-3 text-slate-600; }
-  .teacher-tabs { @apply mt-8 flex gap-2 overflow-x-auto border-b border-sky-100 pb-3; }
-  .teacher-tab { @apply inline-flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-mist hover:text-sky; }
-  .teacher-tab-active { @apply bg-mist text-sky; }
-  .teacher-panel { @apply rounded-[20px] border border-sky-100/80 bg-white p-6 shadow-[0_5px_14px_rgba(18,104,179,.04)]; }
-  .teacher-panel h2 { @apply text-xl font-bold text-ink; }
-  .panel-header { @apply flex items-center justify-between gap-4; } .panel-header span { @apply text-sm text-slate-500; }
-  .teacher-list { @apply mt-5; }
-  .teacher-row { @apply flex flex-wrap items-center justify-between gap-5 border-t border-slate-100 py-5 first:border-t-0 first:pt-0; }
-  .teacher-row h3 { @apply mt-3 font-bold text-ink; } .teacher-row p { @apply mt-1 max-w-2xl text-sm leading-6 text-slate-600; }
-  .row-actions { @apply flex items-center gap-2; }
-  .status { @apply rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-600; }
-  .status-published { @apply bg-emerald-50 text-emerald-700; } .status-draft { @apply bg-amber-50 text-amber-700; } .status-archived { @apply bg-slate-100 text-slate-600; }
-  .editor-form { @apply mt-6 rounded-[24px] border border-sky-100 bg-white p-6 shadow-[0_10px_30px_rgba(18,104,179,.06)]; }
-  .editor-form-head { @apply flex flex-wrap items-start justify-between gap-5; } .editor-form-head h2 { @apply text-2xl font-bold text-ink; } .editor-form-head p { @apply mt-2 text-sm text-slate-600; }
-  .form-grid { @apply mt-6 grid gap-4 md:grid-cols-2; } .form-grid label { @apply mt-0; } .form-span-2 { @apply md:col-span-2; }
-  .editor-field { @apply mt-6; } .editor-field > span { @apply text-sm font-semibold text-slate-700; }
-  .editor-shell { @apply mt-2 overflow-hidden rounded-2xl border border-slate-200 focus-within:border-sky focus-within:ring-4 focus-within:ring-sky/10; }
-  .editor-toolbar { @apply flex flex-wrap gap-1 border-b border-slate-100 bg-slate-50 p-2; }
-  .editor-button { @apply grid size-9 place-items-center rounded-lg text-slate-600 transition hover:bg-white hover:text-sky; } .editor-button-active { @apply bg-white text-sky shadow-sm; }
-  .tiptap { @apply min-h-60 p-4 leading-7 text-slate-700 outline-none; } .tiptap p { @apply mt-3 first:mt-0; } .tiptap ul { @apply list-disc pl-6; } .tiptap ol { @apply list-decimal pl-6; }
-  .editor-loading { @apply mt-2 h-72 animate-pulse rounded-2xl bg-sky-100/50; }
-  .scope-box { @apply mt-6 rounded-2xl bg-mist p-5; } .scope-box h3, .resource-upload h3 { @apply text-lg font-bold text-ink; }
-  .class-scope { @apply mt-5 grid gap-2; } .class-scope legend { @apply text-sm font-semibold text-slate-700; } .class-scope p { @apply text-sm text-slate-600; }
-  .checkbox-row, .switch-row { @apply mt-0 flex items-center gap-3 rounded-xl bg-white px-3 py-2 text-sm font-medium text-slate-700; } .checkbox-row input, .switch-row input { @apply m-0 size-4; }
-  .resource-upload { @apply mt-6 grid gap-3 rounded-2xl border border-dashed border-sky/30 p-5; } .resource-upload input { @apply mt-0; }
-  .resource-link-form { @apply grid gap-3 border-t border-sky-100 pt-4 md:grid-cols-[1fr_1fr_auto]; } .resource-link-form button { @apply self-end; }
-  .resource-admin-list { @apply grid gap-2 border-t border-sky-100 pt-4; } .resource-admin-list > div { @apply flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-sm font-medium text-ink; }
-  .form-note { @apply mt-3 text-sm leading-6 text-slate-600; }
-  .management-grid { @apply mt-6 grid gap-5 lg:grid-cols-2; } .compact-row { @apply flex items-center justify-between gap-4 border-t border-slate-100 py-3 first:mt-4; } .compact-row span { @apply grid gap-1; } .compact-row small { @apply text-sm text-slate-500; }
+  .lesson-content a { @apply font-medium text-moss underline decoration-terracotta decoration-2 underline-offset-4; }
+  .lesson-content blockquote { @apply border-l-2 border-terracotta pl-5 italic text-ink/65; }
+  .resource-section { @apply mt-12 border-t border-ink/15 pt-8; }
+  .resource-list { @apply mt-5 grid gap-2; }
+  .resource-item { @apply flex items-center gap-4 border border-ink/15 bg-white p-4 text-moss transition hover:border-moss hover:bg-moss/5; border-radius: 4px; }
+  .resource-item span { @apply grid gap-1; } .resource-item strong { @apply text-sm text-ink; } .resource-item small { @apply text-sm text-ink/55; }
+  .reader-rail { @apply grid h-fit gap-5 lg:sticky lg:top-6; }
+  .reader-progress, .reader-panel { @apply border border-ink/15 bg-white p-5; border-radius: 8px; }
+  .reader-progress p, .reader-panel > p { @apply mt-3 text-sm leading-6 text-ink/60; }
+  .progress-track { @apply mt-4 h-2 overflow-hidden bg-ink/10; border-radius: 99px; } .progress-track span { @apply block h-full bg-terracotta transition-[width] duration-300; border-radius: 99px; }
+  .reader-panel h2, .discussion-section h2 { @apply font-serif text-2xl font-semibold text-ink; }
+  .objective-list { @apply mt-4 grid gap-3; } .objective-list label { @apply flex items-start gap-3 text-sm font-medium leading-6 text-ink/75; } .objective-list input { @apply m-1 size-4 shrink-0 accent-moss; }
+  .annotation-composer { @apply mt-8 grid gap-4 border-l-4 border-terracotta bg-terracotta/10 p-5; border-radius: 6px; } .annotation-composer > div:first-child { @apply flex items-start gap-3; } .annotation-composer p { @apply mt-1 text-sm leading-6 text-ink/70; }
+  .annotation-list { @apply mt-4 grid gap-3; } .annotation-list > div { @apply relative border-t border-ink/10 pt-3; } .annotation-list blockquote { @apply pr-9 text-sm italic leading-6 text-ink/70; } .annotation-list p { @apply mt-2 text-sm leading-6 text-ink; } .annotation-list button { @apply absolute right-0 top-2 size-7; }
+  .discussion-section { @apply mt-14 border-t-2 border-ink pt-8; } .discussion-section h2 { @apply mt-2 text-3xl; }
+  .discussion-composer { @apply mt-6 grid gap-3 border border-ink/15 bg-white p-5; border-radius: 8px; } .discussion-composer textarea { @apply m-0; }
+  .login-note { @apply mt-6 border-l-4 border-moss bg-moss/5 p-4 text-sm text-ink/70; } .login-note a { @apply font-semibold text-moss underline; }
+  .comment-list { @apply mt-7 grid gap-5; } .comment-item { @apply border-t border-ink/15 pt-5; } .comment-item > div { @apply flex items-baseline justify-between gap-3; } .comment-item small { @apply text-xs text-ink/55; } .comment-item > p, .comment-reply p { @apply mt-2 leading-7 text-ink/75; } .comment-reply { @apply mt-4 border-l-2 border-moss/30 pl-4; } .comment-reply strong { @apply text-sm text-ink; }
+  .resource-library { @apply grid gap-4; } .resource-library > article { @apply grid items-center gap-5 border-t-2 border-ink py-5 md:grid-cols-[auto_1fr_auto]; } .resource-library h2 { @apply mt-2 font-serif text-2xl font-semibold text-ink; } .resource-library p:not(.eyebrow) { @apply mt-2 leading-7 text-ink/65; } .resource-library a:not(.button-secondary) { @apply mt-3 inline-block text-sm font-semibold text-moss hover:text-terracotta; } .resource-kind { @apply grid size-11 place-items-center bg-moss/10 text-moss; border-radius: 10px; }
+  .solutions-page { @apply min-h-[calc(100dvh-4rem)] bg-[#fffaf1]; }
+  .solutions-hero { @apply bg-[#26382d] text-white; background-image: linear-gradient(90deg, rgba(245,158,11,.18) 1px, transparent 1px), linear-gradient(rgba(245,158,11,.18) 1px, transparent 1px); background-size: 28px 28px; }
+  .solutions-hero h1 { @apply mt-4 max-w-4xl font-serif text-5xl font-semibold leading-[1.03] md:text-7xl; } .solutions-hero p { @apply mt-6 max-w-2xl text-lg leading-8 text-white/80; }
+  .solution-hero-aside { @apply self-end border border-white/20 bg-white/10 p-6 backdrop-blur-sm; border-radius: 12px; } .solution-hero-aside span { @apply text-xs font-bold uppercase tracking-[.1em] text-amber-200; } .solution-hero-aside strong { @apply mt-2 block font-serif text-6xl; } .solution-hero-aside p { @apply mt-4 text-sm leading-6; } .solution-hero-aside a { @apply mt-5 inline-flex items-center gap-2 text-sm font-semibold text-amber-200; }
+  .button-solution { @apply inline-flex items-center justify-center gap-2 bg-amber-400 px-5 py-3 text-sm font-bold text-[#29362e] transition hover:-translate-y-px hover:bg-amber-300 disabled:cursor-not-allowed disabled:opacity-50; border-radius: 10px; }
+  .solution-steps { @apply grid gap-3 md:grid-cols-2 xl:grid-cols-4; } .solution-step { @apply border p-4; border-radius: 10px; } .solution-step span { @apply text-xs font-bold; } .solution-step strong { @apply mt-3 block font-serif text-xl; } .solution-step p { @apply mt-2 text-sm leading-6; } .solution-step.red { @apply border-red-200 bg-red-50 text-red-900; } .solution-step.yellow { @apply border-amber-200 bg-amber-50 text-amber-900; } .solution-step.blue { @apply border-sky-200 bg-sky-50 text-sky-900; } .solution-step.green { @apply border-emerald-200 bg-emerald-50 text-emerald-900; }
+  .solution-tabs { @apply mt-8 flex gap-2 overflow-x-auto border-b border-ink/15 pb-3; } .solution-tabs button { @apply shrink-0 border border-transparent px-4 py-2.5 text-sm font-semibold text-ink/65 transition hover:bg-white; border-radius: 10px; } .solution-tabs button.active { @apply border-[#26382d] bg-[#26382d] text-white; }
+  .solution-filter { @apply mt-7 flex flex-wrap gap-2; } .solution-filter button { @apply border border-ink/15 bg-white px-3 py-2 text-sm font-semibold text-ink/70 hover:border-ink; border-radius: 8px; } .solution-filter button.active { @apply border-amber-400 bg-amber-100 text-ink; }
+  .solution-workspace { @apply mt-7 grid gap-8 lg:grid-cols-[15rem_minmax(0,1fr)]; } .solution-directory { @apply grid h-fit gap-1 border-y border-ink/15 py-3 lg:sticky lg:top-5; } .solution-directory button { @apply flex items-center justify-between px-3 py-3 text-left text-sm font-semibold text-ink/65 transition hover:bg-white hover:text-ink; border-radius: 7px; } .solution-directory button.active { @apply bg-[#26382d] text-white; } .solution-directory span { @apply text-xs opacity-70; } .solution-browse-head { @apply flex flex-wrap items-end justify-between gap-4 border-b-2 border-[#26382d] pb-5; } .solution-browse-head h2 { @apply mt-2 font-serif text-4xl font-semibold; } .featured-link { @apply inline-flex items-center gap-2 bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-950; border-radius: 7px; }
+  .solution-grid { @apply mt-6 grid gap-5 md:grid-cols-2; } .solution-grid > a { @apply border-t-4 border-[#26382d] bg-white p-5 transition hover:-translate-y-1 hover:border-amber-400; border-radius: 8px; } .solution-grid span { @apply mr-1 inline-block bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900; border-radius: 4px; } .solution-grid small { @apply mt-4 block text-xs text-ink/55; } .solution-grid h2 { @apply mt-3 font-serif text-2xl font-semibold text-ink; } .solution-grid p { @apply mt-3 leading-7 text-ink/70; } .solution-grid section { @apply mt-4 border-l-2 border-emerald-500 bg-emerald-50 p-3 text-sm; }
+  .solution-panel, .solution-form, .solution-safety { @apply mt-7 border border-ink/15 bg-white p-6; border-radius: 10px; } .solution-panel h2, .solution-form h2, .solution-safety h2 { @apply font-serif text-3xl font-semibold; }
+  .solution-form { @apply grid gap-5 md:grid-cols-2; } .solution-form > div, .solution-form > button, .solution-form > label:nth-last-child(2), .solution-form > label:nth-last-child(3) { @apply md:col-span-2; } .solution-form textarea { @apply min-h-28; } .safety-check { @apply flex items-start gap-3 border-l-4 border-amber-400 bg-amber-50 p-4 leading-6; } .safety-check input { @apply m-1 size-4 shrink-0 accent-moss; }
+  .solution-safety { @apply mt-7 flex gap-4 border-l-4 border-red-500 bg-red-50 text-red-950; } .solution-safety p { @apply mt-3 leading-7; }
+  .teacher-solution-list { @apply mt-7 grid gap-4; } .teacher-solution-list article { @apply flex flex-wrap items-center justify-between gap-5 border border-ink/15 bg-white p-5; border-radius: 8px; } .teacher-solution-list h2 { @apply mt-2 font-serif text-2xl font-semibold; } .teacher-solution-list p { @apply mt-2 max-w-2xl text-sm leading-6 text-ink/65; }
+  .my-entries { @apply mt-7 grid gap-3; } .my-entries article { @apply flex flex-wrap items-center justify-between gap-5 border border-ink/15 bg-white p-5; border-radius: 9px; } .my-entries h2 { @apply mt-3 font-serif text-2xl font-semibold; } .teacher-note { @apply mt-3 border-l-2 border-amber-400 pl-3 text-sm leading-6 text-ink/70; } .entry-status { @apply inline-block bg-ink/10 px-2 py-1 text-xs font-bold text-ink/70; border-radius: 4px; } .entry-status.pending { @apply bg-amber-100 text-amber-900; } .entry-status.changes_requested { @apply bg-red-100 text-red-900; } .entry-status.approved { @apply bg-emerald-100 text-emerald-900; }
+  .teacher-workspace { @apply mt-7 grid gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]; } .teacher-create-topic, .teacher-review-board { @apply border border-ink/15 bg-white p-5; border-radius: 10px; } .teacher-create-topic { @apply h-fit; } .teacher-create-topic h2, .teacher-review-board h2 { @apply mt-2 font-serif text-3xl font-semibold; } .teacher-create-topic input, .teacher-create-topic textarea { @apply mt-4; } .teacher-create-topic > button { @apply mt-4; } .topic-list { @apply mt-5 border-t border-ink/10 pt-3; } .topic-list > div { @apply flex items-center justify-between gap-3 border-b border-ink/10 py-2 text-sm font-medium; } .teacher-review-board { @apply grid gap-4; } .teacher-review-board article { @apply flex flex-wrap items-center justify-between gap-5 border-t border-ink/15 pt-4; } .teacher-review-board h3 { @apply mt-2 font-serif text-xl font-semibold; } .teacher-review-board p { @apply mt-2 max-w-xl text-sm leading-6 text-ink/65; } .teacher-review-actions { @apply flex flex-wrap items-center gap-2; }
+  .solution-entry-header { @apply mt-8 border-y-2 border-[#26382d] py-8; } .solution-entry-header small { @apply font-semibold text-amber-800; } .solution-entry-header h1 { @apply mt-3 font-serif text-5xl font-semibold leading-tight; } .solution-entry-header p { @apply mt-5 max-w-2xl text-lg leading-8 text-ink/70; } .solution-entry-body { @apply mt-10 grid gap-8; } .solution-entry-body section { @apply border-l-4 border-moss bg-white p-6; border-radius: 8px; } .solution-entry-body h2 { @apply font-serif text-2xl font-semibold; } .solution-entry-body p { @apply mt-3 whitespace-pre-line leading-8 text-ink/75; }
+  .report-panel { @apply mt-8 border-t border-ink/15 pt-5; } .report-panel > div { @apply mt-3 max-w-xl; } .report-panel textarea { @apply m-0; }
+  .home-solution-callout { @apply grid gap-8 border-l-4 border-amber-400 bg-[#26382d] p-7 md:grid-cols-[1.2fr_.8fr] md:p-10; border-radius: 10px; }
+  .writing-activity { @apply mt-12 border-t-2 border-ink pt-8; } .writing-activity h2 { @apply mt-2 font-serif text-3xl font-semibold; } .writing-drafts { @apply mt-6 grid gap-5 md:grid-cols-2; } .writing-activity > label { @apply mt-5; }
+  .writing-card-form { @apply mt-7 grid gap-3 border border-ink/15 bg-white p-5; border-radius: 10px; } .writing-step-buttons { @apply grid gap-2 md:grid-cols-4; } .writing-step-buttons button { @apply border p-2 text-sm font-semibold; border-radius: 8px; } .writing-step-buttons .red { @apply border-red-300 bg-red-50 text-red-900; } .writing-step-buttons .yellow { @apply border-amber-300 bg-amber-50 text-amber-900; } .writing-step-buttons .blue { @apply border-sky-300 bg-sky-50 text-sky-900; } .writing-step-buttons .green { @apply border-emerald-300 bg-emerald-50 text-emerald-900; }
+  .writing-cards { @apply mt-5 grid gap-3 md:grid-cols-2; } .writing-cards article { @apply border-l-4 bg-white p-4; border-radius: 8px; } .writing-cards article.red { @apply border-red-500; } .writing-cards article.yellow { @apply border-amber-400; } .writing-cards article.blue { @apply border-sky-500; } .writing-cards article.green { @apply border-emerald-500; } .writing-cards p { @apply mt-2 text-sm leading-6 text-ink/70; } .writing-cards button { @apply mt-3 text-moss; }
+  .teacher-heading { @apply flex flex-wrap items-end justify-between gap-5 border-b-2 border-ink pb-7; } .teacher-heading > div { @apply max-w-2xl; }
+  .teacher-heading h1 { @apply mt-3 font-serif text-4xl font-semibold text-ink md:text-5xl; } .teacher-heading p { @apply mt-3 leading-7 text-ink/65; }
+  .teacher-tabs { @apply mt-6 flex gap-1 overflow-x-auto border-b border-ink/15 pb-3; }
+  .teacher-tab { @apply inline-flex shrink-0 items-center gap-2 border border-transparent px-4 py-2.5 text-sm font-semibold text-ink/65 transition hover:bg-white hover:text-ink; border-radius: 4px; }
+  .teacher-tab-active { @apply border-ink bg-ink text-white hover:bg-ink hover:text-white; }
+  .teacher-panel { @apply border border-ink/15 bg-white p-5 md:p-6; border-radius: 6px; }
+  .teacher-panel h2 { @apply font-serif text-2xl font-semibold text-ink; }
+  .panel-header { @apply flex items-center justify-between gap-4 border-b border-ink/10 pb-4; } .panel-header span { @apply text-sm text-ink/55; }
+  .teacher-list { @apply mt-1; } .teacher-row { @apply flex flex-wrap items-center justify-between gap-5 border-b border-ink/10 py-5 last:border-b-0; }
+  .teacher-row h3 { @apply mt-3 font-serif text-xl font-semibold text-ink; } .teacher-row p { @apply mt-1 max-w-2xl text-sm leading-6 text-ink/65; }
+  .row-actions { @apply flex flex-wrap items-center gap-2; }
+  .status { @apply border border-ink/15 bg-paper px-2.5 py-1 text-xs font-semibold text-ink/65; border-radius: 2px; } .status-published { @apply border-moss/25 bg-moss/10 text-moss; } .status-draft { @apply border-terracotta/25 bg-terracotta/10 text-terracotta; } .status-archived { @apply bg-ink/5; }
+  .editor-form { @apply mt-6 border border-ink/15 bg-white p-5 md:p-7; border-radius: 6px; }
+  .editor-form-head { @apply flex flex-wrap items-start justify-between gap-5 border-b border-ink/10 pb-6; } .editor-form-head h2 { @apply font-serif text-3xl font-semibold text-ink; } .editor-form-head p { @apply mt-2 text-sm leading-6 text-ink/65; }
+  .form-grid { @apply mt-6 grid gap-5 md:grid-cols-2; } .form-grid label { @apply mt-0; } .form-span-2 { @apply md:col-span-2; }
+  .editor-field { @apply mt-7; } .editor-field > span { @apply text-sm font-semibold text-ink; }
+  .editor-shell { @apply mt-2 overflow-hidden border border-ink/20 focus-within:border-ink focus-within:ring-2 focus-within:ring-terracotta/30; border-radius: 4px; }
+  .editor-toolbar { @apply flex flex-wrap gap-1 border-b border-ink/10 bg-paper p-2; } .editor-button { @apply grid size-9 place-items-center text-ink/65 transition hover:bg-white hover:text-ink; border-radius: 3px; } .editor-button-active { @apply bg-white text-terracotta shadow-sm; }
+  .editor-link-form { @apply flex flex-wrap items-end gap-2 border-b border-ink/10 bg-white px-3 py-3; } .editor-link-form input { @apply m-0 min-w-[12rem] flex-1; }
+  .tiptap { @apply min-h-60 p-4 leading-7 text-ink/80 outline-none; } .tiptap p { @apply mt-3 first:mt-0; } .tiptap ul { @apply list-disc pl-6; } .tiptap ol { @apply list-decimal pl-6; }
+  .editor-loading { @apply mt-2 h-72 animate-pulse bg-ink/10; border-radius: 4px; }
+  .scope-box { @apply mt-7 border-l-4 border-moss bg-moss/5 p-5; border-radius: 4px; } .scope-box h3, .resource-upload h3 { @apply font-serif text-xl font-semibold text-ink; }
+  .class-scope { @apply mt-5 grid gap-2; } .class-scope legend { @apply text-sm font-semibold text-ink; } .class-scope p { @apply text-sm text-ink/65; }
+  .checkbox-row, .switch-row { @apply mt-0 flex items-center gap-3 border border-ink/10 bg-white px-3 py-2.5 text-sm font-medium text-ink; border-radius: 4px; } .checkbox-row input, .switch-row input { @apply m-0 size-4 accent-moss; }
+  .resource-upload { @apply mt-7 grid gap-4 border border-dashed border-moss/40 bg-moss/5 p-5; border-radius: 5px; }
+  .file-picker { @apply grid gap-3 border border-ink/15 bg-white p-4; border-radius: 4px; } .file-picker input { @apply sr-only; } .file-picker small { @apply text-sm leading-6 text-ink/60; }
+  .resource-link-form { @apply grid gap-3 border-t border-ink/10 pt-5 md:grid-cols-[1fr_1fr_auto]; } .resource-link-form button { @apply self-end; }
+  .resource-admin-list { @apply grid gap-2 border-t border-ink/10 pt-5; } .resource-admin-list > div { @apply flex items-center justify-between border border-ink/10 bg-white px-3 py-2 text-sm font-medium text-ink; border-radius: 4px; }
+  .form-note { @apply mt-3 text-sm leading-6 text-ink/65; }
+  .management-grid { @apply mt-6 grid gap-5 lg:grid-cols-2; } .compact-row { @apply flex items-center justify-between gap-4 border-b border-ink/10 py-3 last:border-b-0; } .compact-row span { @apply grid gap-1; } .compact-row small { @apply text-sm text-ink/55; }
   .student-manager { @apply mt-6 grid gap-5 lg:grid-cols-3; } .student-manager .teacher-panel { @apply h-fit; }
+  .hero-paper { background-color: #e7e4d8; background-image: linear-gradient(rgba(23,42,37,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(23,42,37,.045) 1px, transparent 1px); background-size: 22px 22px; }
+  .hero-art { @apply relative min-h-[320px] overflow-hidden border border-ink/20 bg-moss p-6 text-paper md:min-h-[440px]; border-radius: 6px; }
+  .hero-art::before { content: ""; @apply absolute -right-10 -top-14 size-72 rounded-full border-[32px] border-paper/20; }
+  .hero-art::after { content: ""; @apply absolute -bottom-12 -left-16 size-64 rounded-full border-[28px] border-terracotta/75; }
+  .hero-art-copy { @apply relative z-10 max-w-[17rem] font-serif text-4xl font-semibold leading-none md:text-5xl; }
+  .feature-strip { @apply grid border-t border-ink/15 md:grid-cols-3; } .feature-strip a { @apply border-b border-ink/15 p-6 transition hover:bg-white md:border-r md:last:border-r-0; } .feature-strip h2 { @apply mt-8 font-serif text-2xl font-semibold text-ink; } .feature-strip a:hover h2 { @apply text-terracotta; } .feature-strip p { @apply mt-3 leading-7 text-ink/65; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }

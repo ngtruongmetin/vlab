@@ -11,6 +11,9 @@ import { LoginPage } from "./pages/LoginPage"
 import { ModulePage } from "./pages/ModulePage"
 import { NotFoundPage } from "./pages/NotFoundPage"
 import { RegisterPage } from "./pages/RegisterPage"
+import { ResourceLibraryPage } from "./pages/ResourceLibraryPage"
+import { SolutionsPage } from "./pages/SolutionsPage"
+import { SolutionEntryPage } from "./pages/SolutionEntryPage"
 
 const TeacherLearningPage = lazy(() => import("./pages/TeacherLearningPage").then((module) => ({ default: module.TeacherLearningPage })))
 
@@ -20,9 +23,11 @@ export default function App() {
     <Route path="dang-nhap" element={<LoginPage />} />
     <Route path="dang-ky" element={<RegisterPage />} />
     <Route path="hoc-van" element={<LearningCatalogPage />} />
+    <Route path="hoc-lieu" element={<ResourceLibraryPage />} />
     <Route path="hoc-van/:slug" element={<LessonDetailPage />} />
     <Route path="xuong-ky-nang" element={<ModulePage title="Xưởng kỹ năng" description="Nơi luyện đọc hiểu, viết, lập luận và phản biện qua các bài tập có định hướng." next="/hop-giai-phap" nextLabel="Đến Hộp Giải Pháp" />} />
-    <Route path="hop-giai-phap" element={<ModulePage title="Hộp Giải Pháp" description="Mỗi vấn đề được lắng nghe, mỗi ý tưởng có cơ hội thay đổi." next="/san-choi" nextLabel="Khám phá Sân chơi" />} />
+    <Route path="hop-giai-phap" element={<SolutionsPage />} />
+    <Route path="hop-giai-phap/:id" element={<SolutionEntryPage />} />
     <Route path="san-choi" element={<ModulePage title="Sân chơi" description="Các thử thách tương tác sẽ giúp việc học Ngữ văn gần gũi và chủ động hơn." next="/hoc-van" nextLabel="Quay lại Học Văn" />} />
     <Route path="so-do-tri-thuc" element={<ModulePage title="Sơ đồ tri thức" description="Không gian trực quan để kết nối khái niệm, tác giả, tác phẩm và kỹ năng." next="/hoc-van" nextLabel="Khám phá Học Văn" />} />
     <Route element={<RequireRole roles={["student"]} />}><Route path="hoc-sinh" element={<DashboardPage />} /></Route>

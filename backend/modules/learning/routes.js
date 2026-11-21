@@ -76,8 +76,19 @@ function lessonDto(row, detail = false) {
     author: row.author_name,
     updatedAt: row.updated_at,
     publishedAt: row.published_at,
+    resourceCount: Number(row.resource_count || 0),
   }
   if (detail) lesson.contentHtml = row.content_html
+  return lesson
+}
+
+function cleanText(value, maxLength = 2000) {
+  return sanitizeHtml(typeof value === "string" ? value : "", { allowedTags: [], allowedAttributes: {} }).trim().slice(0, maxLength)
+}
+
+async function accessibleLesson(req, slug) {
+  const lesson = await fetchLesson("l.slug = $1", slug)
+  if (!lesson || !(await userCanAccessLesson(req.session.user, lesson))) return null
   return lesson
 }
 
@@ -136,11 +147,14 @@ async function saveLesson(client, payload, user, id) {
   const classIds = await validateScope(client, visibility, grade, payload.classIds)
   const slugBase = slugify(payload.slug || title) || "bai-hoc"
   const slug = id ? payload.slug || slugBase : `${slugBase}-${crypto.randomUUID().slice(0, 8)}`
+  const objectiveItems = (Array.isArray(payload.objectives) ? payload.objectives : String(payload.objectives || "").split(/\n+/))
+    .map((item) => cleanText(item, 500)).filter(Boolean)
+  const objectiveText = objectiveItems.join("\n")
   const values = [
     slug,
     title,
     typeof payload.summary === "string" ? payload.summary.trim() : "",
-    typeof payload.objectives === "string" ? payload.objectives.trim() : "",
+    objectiveText,
     cleanHtml(payload.contentHtml),
     grade,
     payload.groupId || null,
@@ -162,7 +176,7 @@ async function saveLesson(client, payload, user, id) {
   } else {
     const { rows } = await client.query(
       `INSERT INTO lessons (slug, title, summary, objectives, content_html, grade, group_id, topic_id, status, visibility, created_by, updated_by, published_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11,CASE WHEN $12::boolean THEN NOW() END) RETURNING *`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::varchar,$10::varchar,$11,$11,CASE WHEN $12::boolean THEN NOW() END) RETURNING *`,
       [...values, status === "published"]
     )
     lesson = rows[0]
@@ -170,6 +184,10 @@ async function saveLesson(client, payload, user, id) {
   if (!lesson) throw new Error("Không tìm thấy bài học.")
   await client.query("DELETE FROM lesson_class_scopes WHERE lesson_id = $1", [lesson.id])
   for (const classId of classIds) await client.query("INSERT INTO lesson_class_scopes (lesson_id, class_id) VALUES ($1, $2)", [lesson.id, classId])
+  await client.query("DELETE FROM lesson_objectives WHERE lesson_id = $1", [lesson.id])
+  for (const [sortOrder, body] of objectiveItems.entries()) {
+    await client.query("INSERT INTO lesson_objectives (lesson_id, body, sort_order) VALUES ($1,$2,$3)", [lesson.id, body, sortOrder])
+  }
   return lesson
 }
 
@@ -189,7 +207,8 @@ router.get("/lessons", async (req, res, next) => {
     if (groupId) { params.push(Number(groupId)); where += ` AND l.group_id = $${params.length}` }
     if (topicId) { params.push(Number(topicId)); where += ` AND l.topic_id = $${params.length}` }
     const { rows } = await pool.query(
-      `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name
+      `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
+       (SELECT COUNT(*) FROM resources r WHERE r.lesson_id = l.id) AS resource_count
        FROM lessons l LEFT JOIN learning_categories g ON g.id = l.group_id
        LEFT JOIN learning_categories t ON t.id = l.topic_id LEFT JOIN accounts a ON a.id = l.created_by
        ${where} ORDER BY l.published_at DESC NULLS LAST, l.updated_at DESC LIMIT 100`, params
@@ -208,9 +227,174 @@ router.get("/lessons/:slug", async (req, res, next) => {
       "SELECT id, title, description, kind, original_filename, external_url, created_at FROM resources WHERE lesson_id = $1 ORDER BY created_at",
       [lesson.id]
     )
+    const { rows: objectives } = await pool.query("SELECT id, body, sort_order FROM lesson_objectives WHERE lesson_id = $1 ORDER BY sort_order", [lesson.id])
+    const completedObjectiveIds = req.session.user?.role === "student"
+      ? (await pool.query("SELECT objective_id FROM lesson_objective_progress WHERE student_id = $1 AND objective_id = ANY($2::bigint[])", [req.session.user.id, objectives.map((item) => item.id)])).rows.map((item) => item.objective_id)
+      : []
     const { rows: scopeRows } = await pool.query("SELECT class_id FROM lesson_class_scopes WHERE lesson_id = $1", [lesson.id])
-    res.json({ lesson: { ...lessonDto(lesson, true), classIds: scopeRows.map((row) => row.class_id), resources } })
+    res.json({ lesson: { ...lessonDto(lesson, true), classIds: scopeRows.map((row) => row.class_id), resources, objectivesList: objectives.map((item) => ({ ...item, completed: completedObjectiveIds.includes(item.id) })) } })
   } catch (error) { next(error) }
+})
+
+router.get("/resources", async (req, res, next) => {
+  try {
+    const { q = "", grade, groupId, topicId, kind } = req.query
+    const params = [`%${String(q).trim()}%`]
+    let where = "WHERE (r.title ILIKE $1 OR r.description ILIKE $1 OR l.title ILIKE $1)"
+    if (grade) { params.push(Number(grade)); where += ` AND l.grade = $${params.length}` }
+    if (groupId) { params.push(Number(groupId)); where += ` AND l.group_id = $${params.length}` }
+    if (topicId) { params.push(Number(topicId)); where += ` AND l.topic_id = $${params.length}` }
+    if (["file", "link"].includes(kind)) { params.push(kind); where += ` AND r.kind = $${params.length}` }
+    const { rows } = await pool.query(
+      `SELECT r.id, r.title, r.description, r.kind, r.original_filename, r.external_url, r.created_at,
+       l.id AS lesson_id, l.slug AS lesson_slug, l.title AS lesson_title, l.grade, l.status, l.visibility,
+       g.name AS group_name, t.name AS topic_name
+       FROM resources r JOIN lessons l ON l.id = r.lesson_id
+       LEFT JOIN learning_categories g ON g.id = l.group_id LEFT JOIN learning_categories t ON t.id = l.topic_id
+       ${where} ORDER BY r.created_at DESC LIMIT 100`, params
+    )
+    const visible = []
+    for (const row of rows) if (await userCanAccessLesson(req.session.user, row)) visible.push({
+      id: row.id, title: row.title, description: row.description, kind: row.kind, original_filename: row.original_filename,
+      external_url: row.external_url, created_at: row.created_at, lesson: { id: row.lesson_id, slug: row.lesson_slug, title: row.lesson_title, grade: row.grade, group: row.group_name },
+    })
+    res.json({ resources: visible })
+  } catch (error) { next(error) }
+})
+
+router.post("/lessons/:slug/objectives/:objectiveId/toggle", requireRole(["student"]), async (req, res, next) => {
+  try {
+    const lesson = await accessibleLesson(req, req.params.slug)
+    if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    const { rows } = await pool.query("SELECT id FROM lesson_objectives WHERE id = $1 AND lesson_id = $2", [req.params.objectiveId, lesson.id])
+    if (!rows[0]) return res.status(404).json({ error: "Không tìm thấy mục tiêu." })
+    const { rowCount } = await pool.query("DELETE FROM lesson_objective_progress WHERE objective_id = $1 AND student_id = $2", [rows[0].id, req.session.user.id])
+    if (!rowCount) await pool.query("INSERT INTO lesson_objective_progress (objective_id, student_id) VALUES ($1,$2)", [rows[0].id, req.session.user.id])
+    res.json({ completed: !rowCount })
+  } catch (error) { next(error) }
+})
+
+router.get("/lessons/:slug/annotations", requireLogin, async (req, res, next) => {
+  try {
+    const lesson = await accessibleLesson(req, req.params.slug)
+    if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    const { rows } = await pool.query("SELECT id, quote, prefix, suffix, note, created_at, updated_at FROM lesson_annotations WHERE lesson_id = $1 AND account_id = $2 ORDER BY created_at DESC", [lesson.id, req.session.user.id])
+    res.json({ annotations: rows })
+  } catch (error) { next(error) }
+})
+
+router.post("/lessons/:slug/annotations", requireLogin, async (req, res, next) => {
+  try {
+    const lesson = await accessibleLesson(req, req.params.slug)
+    const quote = cleanText(req.body?.quote, 1000), prefix = cleanText(req.body?.prefix, 150), suffix = cleanText(req.body?.suffix, 150), note = cleanText(req.body?.note, 2000)
+    if (!lesson || !quote) return res.status(400).json({ error: "Đoạn bôi đen không hợp lệ." })
+    const plainContent = sanitizeHtml(lesson.content_html, { allowedTags: [], allowedAttributes: {} }).replace(/\s+/g, " ")
+    if (!plainContent.includes(quote.replace(/\s+/g, " "))) return res.status(400).json({ error: "Đoạn bôi đen không còn nằm trong bài học." })
+    const { rows } = await pool.query(
+      "INSERT INTO lesson_annotations (lesson_id, account_id, quote, prefix, suffix, note) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, quote, prefix, suffix, note, created_at, updated_at",
+      [lesson.id, req.session.user.id, quote, prefix, suffix, note]
+    )
+    res.status(201).json({ annotation: rows[0] })
+  } catch (error) { next(error) }
+})
+
+router.delete("/annotations/:id", requireLogin, async (req, res, next) => {
+  try {
+    const { rowCount } = await pool.query("DELETE FROM lesson_annotations WHERE id = $1 AND account_id = $2", [req.params.id, req.session.user.id])
+    if (!rowCount) return res.status(404).json({ error: "Không tìm thấy ghi chú." })
+    res.status(204).end()
+  } catch (error) { next(error) }
+})
+
+router.get("/lessons/:slug/comments", async (req, res, next) => {
+  try {
+    const lesson = await accessibleLesson(req, req.params.slug)
+    if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    const params = [lesson.id]
+    const visibility = req.session.user?.role === "teacher" ? "" : " AND c.status <> 'hidden'"
+    const { rows } = await pool.query(
+      `SELECT c.id, c.parent_id, c.body, c.status, c.account_id, c.created_at, c.updated_at, a.display_name
+       FROM lesson_comments c JOIN accounts a ON a.id = c.account_id WHERE c.lesson_id = $1${visibility} ORDER BY c.created_at`, params
+    )
+    res.json({ comments: rows })
+  } catch (error) { next(error) }
+})
+
+router.post("/lessons/:slug/comments", requireLogin, async (req, res, next) => {
+  try {
+    const lesson = await accessibleLesson(req, req.params.slug), body = cleanText(req.body?.body, 2000), parentId = req.body?.parentId ? Number(req.body.parentId) : null
+    if (!lesson || !body) return res.status(400).json({ error: "Nội dung trao đổi là bắt buộc." })
+    if (parentId) {
+      const { rows } = await pool.query("SELECT id, parent_id FROM lesson_comments WHERE id = $1 AND lesson_id = $2 AND status = 'visible'", [parentId, lesson.id])
+      if (!rows[0] || rows[0].parent_id) return res.status(400).json({ error: "Chỉ hỗ trợ một cấp trả lời." })
+    }
+    const { rows } = await pool.query(
+      `INSERT INTO lesson_comments (lesson_id, account_id, parent_id, body) VALUES ($1,$2,$3,$4)
+       RETURNING id, parent_id, body, status, account_id, created_at, updated_at`, [lesson.id, req.session.user.id, parentId, body]
+    )
+    res.status(201).json({ comment: { ...rows[0], display_name: req.session.user.displayName } })
+  } catch (error) { next(error) }
+})
+
+router.put("/comments/:id", requireLogin, async (req, res, next) => {
+  try {
+    const body = cleanText(req.body?.body, 2000)
+    if (!body) return res.status(400).json({ error: "Nội dung trao đổi là bắt buộc." })
+    const { rows } = await pool.query("UPDATE lesson_comments SET body = $1, updated_at = NOW() WHERE id = $2 AND account_id = $3 AND status = 'visible' RETURNING id, body, updated_at", [body, req.params.id, req.session.user.id])
+    if (!rows[0]) return res.status(404).json({ error: "Không thể sửa bình luận này." })
+    res.json({ comment: rows[0] })
+  } catch (error) { next(error) }
+})
+
+router.delete("/comments/:id", requireLogin, async (req, res, next) => {
+  try {
+    const { rowCount } = await pool.query("UPDATE lesson_comments SET body = '', status = 'deleted', updated_at = NOW() WHERE id = $1 AND account_id = $2 AND status = 'visible'", [req.params.id, req.session.user.id])
+    if (!rowCount) return res.status(404).json({ error: "Không thể xóa bình luận này." })
+    res.status(204).end()
+  } catch (error) { next(error) }
+})
+
+router.get("/lessons/:slug/writing-activity", requireLogin, async (req, res, next) => {
+  try {
+    const lesson = await accessibleLesson(req, req.params.slug)
+    if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    const { rows: activities } = await pool.query("SELECT * FROM lesson_writing_activities WHERE lesson_id = $1 AND is_active = TRUE", [lesson.id])
+    const activity = activities[0]
+    if (!activity) return res.status(404).json({ error: "Bài học chưa có hoạt động chỉnh sửa." })
+    if (req.session.user.role === "teacher") return res.json({ activity, draft: null, cards: [] })
+    const { rows: drafts } = await pool.query("SELECT * FROM lesson_writing_drafts WHERE activity_id = $1 AND student_id = $2", [activity.id, req.session.user.id])
+    const draft = drafts[0] || null
+    const { rows: cards } = draft ? await pool.query("SELECT * FROM lesson_writing_cards WHERE draft_id = $1 ORDER BY created_at", [draft.id]) : { rows: [] }
+    res.json({ activity, draft, cards })
+  } catch (error) { next(error) }
+})
+
+router.put("/lessons/:slug/writing-activity/draft", requireRole(["student"]), async (req, res, next) => {
+  try {
+    const lesson = await accessibleLesson(req, req.params.slug)
+    if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    const { rows: activities } = await pool.query("SELECT * FROM lesson_writing_activities WHERE lesson_id = $1 AND is_active = TRUE", [lesson.id])
+    if (!activities[0]) return res.status(404).json({ error: "Hoạt động không khả dụng." })
+    const beforeText = String(req.body?.beforeText || "").slice(0, 20000), afterText = String(req.body?.afterText || "").slice(0, 20000), revisionNote = String(req.body?.revisionNote || "").slice(0, 2000)
+    const { rows } = await pool.query("INSERT INTO lesson_writing_drafts (activity_id, student_id, before_text, after_text, revision_note) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (activity_id, student_id) DO UPDATE SET before_text = EXCLUDED.before_text, after_text = EXCLUDED.after_text, revision_note = EXCLUDED.revision_note, updated_at = NOW() RETURNING *", [activities[0].id, req.session.user.id, beforeText, afterText, revisionNote])
+    res.json({ draft: rows[0] })
+  } catch (error) { next(error) }
+})
+
+router.post("/lessons/:slug/writing-activity/cards", requireRole(["student"]), async (req, res, next) => {
+  try {
+    const lesson = await accessibleLesson(req, req.params.slug), step = req.body?.step, positionNote = String(req.body?.positionNote || "").trim().slice(0, 500), issueNote = String(req.body?.issueNote || "").trim().slice(0, 2000), suggestion = String(req.body?.suggestion || "").trim().slice(0, 2000)
+    if (!lesson || !["red", "yellow", "blue", "green"].includes(step) || !positionNote || !issueNote || !suggestion) return res.status(400).json({ error: "Thẻ góp ý cần đủ vị trí, vấn đề và hướng chỉnh sửa." })
+    const { rows: activities } = await pool.query("SELECT id FROM lesson_writing_activities WHERE lesson_id = $1 AND is_active = TRUE", [lesson.id])
+    const { rows: drafts } = await pool.query("SELECT id FROM lesson_writing_drafts WHERE activity_id = $1 AND student_id = $2", [activities[0]?.id, req.session.user.id])
+    if (!drafts[0]) return res.status(400).json({ error: "Hãy lưu bản thảo trước khi tạo thẻ góp ý." })
+    const { rows } = await pool.query("INSERT INTO lesson_writing_cards (draft_id, step, position_note, issue_note, suggestion) VALUES ($1,$2,$3,$4,$5) RETURNING *", [drafts[0].id, step, positionNote, issueNote, suggestion])
+    res.status(201).json({ card: rows[0] })
+  } catch (error) { next(error) }
+})
+
+router.put("/writing-cards/:id/accept", requireRole(["student"]), async (req, res, next) => {
+  try { const { rows } = await pool.query("UPDATE lesson_writing_cards c SET accepted_at = CASE WHEN accepted_at IS NULL THEN NOW() ELSE NULL END, updated_at = NOW() FROM lesson_writing_drafts d WHERE c.id = $1 AND c.draft_id = d.id AND d.student_id = $2 RETURNING c.*", [req.params.id, req.session.user.id]); if (!rows[0]) return res.status(404).json({ error: "Không tìm thấy thẻ góp ý." }); res.json({ card: rows[0] }) } catch (error) { next(error) }
 })
 
 router.get("/resources/:id/download", async (req, res, next) => {
@@ -226,6 +410,49 @@ router.get("/resources/:id/download", async (req, res, next) => {
 })
 
 router.use("/teacher", requireRole(["teacher"]))
+
+router.put("/teacher/lessons/:id/writing-activity", async (req, res, next) => {
+  try {
+    const instructions = String(req.body?.instructions || "").slice(0, 4000), isActive = req.body?.isActive !== false
+    const { rows } = await pool.query("INSERT INTO lesson_writing_activities (lesson_id, instructions, is_active, created_by) VALUES ($1,$2,$3,$4) ON CONFLICT (lesson_id) DO UPDATE SET instructions = EXCLUDED.instructions, is_active = EXCLUDED.is_active, updated_at = NOW() RETURNING *", [req.params.id, instructions, isActive, req.session.user.id])
+    res.json({ activity: rows[0] })
+  } catch (error) { next(error) }
+})
+
+router.get("/teacher/lessons/:id/writing-drafts", async (req, res, next) => {
+  try {
+    const { rows } = await pool.query("SELECT d.*, a.display_name FROM lesson_writing_drafts d JOIN accounts a ON a.id = d.student_id JOIN lesson_writing_activities w ON w.id = d.activity_id WHERE w.lesson_id = $1 ORDER BY d.updated_at DESC", [req.params.id])
+    res.json({ drafts: rows })
+  } catch (error) { next(error) }
+})
+
+router.get("/teacher/lessons/:id/progress", async (req, res, next) => {
+  try {
+    const { rows: objectives } = await pool.query(
+      `SELECT o.id, o.body, o.sort_order, COUNT(p.student_id)::int AS completed_count
+       FROM lesson_objectives o LEFT JOIN lesson_objective_progress p ON p.objective_id = o.id
+       WHERE o.lesson_id = $1 GROUP BY o.id ORDER BY o.sort_order`, [req.params.id]
+    )
+    const { rows: learners } = await pool.query(
+      `SELECT COUNT(DISTINCT p.student_id)::int AS started_count,
+       COUNT(DISTINCT CASE WHEN completed.objective_count = total.objective_count AND total.objective_count > 0 THEN completed.student_id END)::int AS completed_count
+       FROM lesson_objective_progress p
+       CROSS JOIN (SELECT COUNT(*)::int AS objective_count FROM lesson_objectives WHERE lesson_id = $1) total
+       LEFT JOIN LATERAL (SELECT student_id, COUNT(*)::int AS objective_count FROM lesson_objective_progress WHERE objective_id IN (SELECT id FROM lesson_objectives WHERE lesson_id = $1) GROUP BY student_id) completed ON completed.student_id = p.student_id`, [req.params.id]
+    )
+    res.json({ objectives, summary: learners[0] || { started_count: 0, completed_count: 0 } })
+  } catch (error) { next(error) }
+})
+
+router.put("/teacher/comments/:id/status", async (req, res, next) => {
+  try {
+    const status = req.body?.status
+    if (!["visible", "hidden"].includes(status)) return res.status(400).json({ error: "Trạng thái không hợp lệ." })
+    const { rowCount } = await pool.query("UPDATE lesson_comments SET status = $1, updated_at = NOW() WHERE id = $2 AND status <> 'deleted'", [status, req.params.id])
+    if (!rowCount) return res.status(404).json({ error: "Không tìm thấy bình luận." })
+    res.status(204).end()
+  } catch (error) { next(error) }
+})
 
 router.get("/teacher/lessons", async (_req, res, next) => {
   try {
