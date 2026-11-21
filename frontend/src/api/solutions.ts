@@ -21,6 +21,6 @@ export const solutionsApi = {
   teacherTopics: async () => (await api.get<{ topics: Array<SolutionTopic & { archived_at: string | null }> }>("/solutions/teacher/topics")).data,
   createTopic: (payload: { title: string; prompt: string; grade?: number | null; classIds?: number[] }) => api.post("/solutions/teacher/topics", payload),
   review: (id: number, payload: { status: string; teacherNote: string; categories: string[]; featured: boolean }) => api.put(`/solutions/teacher/entries/${id}/review`, payload),
-  archiveEntry: (id: number, archived = true) => api.put(`/solutions/teacher/entries/${id}/archive`, { archived }),
-  archiveTopic: (id: number, archived = true) => api.put(`/solutions/teacher/topics/${id}/archive`, { archived }),
+  deleteEntry: (id: number) => api.delete(`/solutions/teacher/entries/${id}`),
+  deleteTopic: (id: number) => api.delete(`/solutions/teacher/topics/${id}`),
 }

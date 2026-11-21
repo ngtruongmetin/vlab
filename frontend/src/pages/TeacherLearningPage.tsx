@@ -1,39 +1,750 @@
-import { Archive, BookOpenText, Check, FileArrowUp, FolderSimple, GraduationCap, Plus, Trash, Users } from "@phosphor-icons/react"
+import {
+  Archive,
+  BookOpenText,
+  FileArrowUp,
+  FolderSimple,
+  Plus,
+  Trash,
+} from "@phosphor-icons/react"
 import { useEffect, useMemo, useState, type FormEvent } from "react"
 import toast from "react-hot-toast"
-import { learningApi, type Category, type ClassItem, type Lesson, type LessonPayload, type Resource } from "../api/learning"
+import {
+  learningApi,
+  type Category,
+  type ClassItem,
+  type Lesson,
+  type LessonPayload,
+  type Resource,
+} from "../api/learning"
 import { FilePicker } from "../components/FilePicker"
 import { RichTextEditor } from "../components/RichTextEditor"
 import { Selector } from "../components/Selector"
+import { TeacherShell } from "../components/TeacherShell"
 
-type Tab = "lessons" | "categories" | "classes" | "students"
-const blankLesson = (): LessonPayload => ({ title: "", summary: "", objectives: "", contentHtml: "<p></p>", grade: null, groupId: null, topicId: null, status: "draft", visibility: "public", classIds: [] })
+type Tab = "lessons" | "categories" | "classes"
+const emptyLesson = (): LessonPayload => ({
+  title: "",
+  summary: "",
+  objectives: "",
+  contentHtml: "<p></p>",
+  grade: null,
+  groupId: null,
+  topicId: null,
+  status: "draft",
+  visibility: "public",
+  classIds: [],
+})
 
 export function TeacherLearningPage() {
-  const [tab, setTab] = useState<Tab>("lessons"); const [lessons, setLessons] = useState<Lesson[]>([]); const [categories, setCategories] = useState<Category[]>([]); const [classes, setClasses] = useState<ClassItem[]>([]); const [accounts, setAccounts] = useState<Array<{ id: number; username: string; display_name: string; status: string; created_at: string }>>([]); const [requiresApproval, setRequiresApproval] = useState(true); const [editing, setEditing] = useState<Lesson | null>(null); const [creating, setCreating] = useState(false); const [loading, setLoading] = useState(true)
-  const reload = async () => { setLoading(true); try { const [lessonData, categoryData, classData, accountData, settingData] = await Promise.all([learningApi.teacherLessons(), learningApi.categories(), learningApi.classes(), learningApi.accounts(), learningApi.registrationSetting()]); setLessons(lessonData.lessons); setCategories(categoryData.categories); setClasses(classData.classes); setAccounts(accountData.accounts); setRequiresApproval(settingData.requiresApproval) } catch { toast.error("Không thể tải dữ liệu quản lý.") } finally { setLoading(false) } }
-  useEffect(() => { void reload() }, [])
-  const openEdit = async (lesson: Lesson) => { try { const data = await learningApi.lesson(lesson.slug); setEditing(data.lesson); setCreating(false); setTab("lessons") } catch { toast.error("Không thể mở bài học.") } }
-  const closeEditor = () => { setEditing(null); setCreating(false) }
-  if (loading) return <section className="page-status">Đang chuẩn bị góc Học Văn...</section>
-  return <section className="mx-auto max-w-7xl px-4 py-10 lg:px-8"><div className="teacher-heading"><div><p className="eyebrow">Góc giáo viên</p><h1>Quản lý Học Văn</h1><p>Tổ chức bài học, học liệu, lớp học và tài khoản học sinh.</p></div>{tab === "lessons" && !editing && !creating && <button className="button-primary" onClick={() => { setCreating(true); setEditing(null) }}><Plus size={18} />Tạo bài học</button>}</div><nav className="teacher-tabs"><TabButton active={tab === "lessons"} icon={<BookOpenText size={18} />} label="Bài học" onClick={() => { closeEditor(); setTab("lessons") }} /><TabButton active={tab === "categories"} icon={<FolderSimple size={18} />} label="Danh mục" onClick={() => { closeEditor(); setTab("categories") }} /><TabButton active={tab === "classes"} icon={<GraduationCap size={18} />} label="Lớp học" onClick={() => { closeEditor(); setTab("classes") }} /><TabButton active={tab === "students"} icon={<Users size={18} />} label="Học sinh" onClick={() => { closeEditor(); setTab("students") }} /></nav>{tab === "lessons" && (editing || creating ? <LessonEditor lesson={editing} categories={categories} classes={classes} onSaved={reload} onCancel={closeEditor} /> : <LessonList lessons={lessons} onEdit={openEdit} onArchive={async (id) => { await learningApi.archiveLesson(id); await reload() }} />)}{tab === "categories" && <CategoryManager categories={categories} onChanged={reload} />}{tab === "classes" && <ClassManager classes={classes} onChanged={reload} />}{tab === "students" && <StudentManager accounts={accounts} requiresApproval={requiresApproval} setRequiresApproval={setRequiresApproval} onChanged={reload} />}</section>
+  const [tab, setTab] = useState<Tab>("lessons")
+  const [lessons, setLessons] = useState<Lesson[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [classes, setClasses] = useState<ClassItem[]>([])
+  const [editing, setEditing] = useState<Lesson | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const load = async () => {
+    setLoading(true)
+    try {
+      const [lessonData, categoryData, classData] = await Promise.all([
+        learningApi.teacherLessons(),
+        learningApi.categories(),
+        learningApi.classes(),
+      ])
+      setLessons(lessonData.lessons)
+      setCategories(categoryData.categories)
+      setClasses(classData.classes)
+    } catch {
+      toast.error("Không thể tải dữ liệu Học Văn.")
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => {
+    void load()
+  }, [])
+  if (loading)
+    return (
+      <TeacherShell>
+        <section className="page-status">Đang tải Học Văn...</section>
+      </TeacherShell>
+    )
+  return (
+    <TeacherShell>
+      <section className="mx-auto max-w-7xl px-4 py-10 lg:px-8">
+        <div className="teacher-heading">
+          <div>
+            <p className="eyebrow">Học Văn</p>
+            <h1>Quản lý nội dung</h1>
+            <p>Tạo bài học, tổ chức danh mục và quản lý phạm vi lớp học.</p>
+          </div>
+          {tab === "lessons" && !editing && !creating && (
+            <button
+              className="button-primary"
+              onClick={() => {
+                setCreating(true)
+                setEditing(null)
+              }}
+            >
+              <Plus size={18} />
+              Tạo bài học
+            </button>
+          )}
+        </div>
+        <nav className="teacher-tabs">
+          <button
+            className={
+              tab === "lessons"
+                ? "teacher-tab teacher-tab-active"
+                : "teacher-tab"
+            }
+            onClick={() => {
+              setTab("lessons")
+              setEditing(null)
+              setCreating(false)
+            }}
+          >
+            <BookOpenText size={18} />
+            Bài học
+          </button>
+          <button
+            className={
+              tab === "categories"
+                ? "teacher-tab teacher-tab-active"
+                : "teacher-tab"
+            }
+            onClick={() => setTab("categories")}
+          >
+            <FolderSimple size={18} />
+            Danh mục
+          </button>
+        </nav>
+        {tab === "lessons" &&
+          (editing || creating ? (
+            <LessonEditor
+              lesson={editing}
+              categories={categories}
+              classes={classes}
+              onSaved={load}
+              onCancel={() => {
+                setEditing(null)
+                setCreating(false)
+              }}
+            />
+          ) : (
+            <SimpleLessonList
+              lessons={lessons.filter((item) => item.status !== "archived")}
+              onEdit={(lesson) => {
+                setEditing(lesson)
+                setCreating(false)
+              }}
+              onDelete={async (id) => {
+                await learningApi.deleteLesson(id)
+                await load()
+              }}
+            />
+          ))}
+        {tab === "categories" && (
+          <CategoryManager categories={categories} onChanged={load} />
+        )}
+      </section>
+    </TeacherShell>
+  )
 }
 
-function TabButton({ active, icon, label, onClick }: { active: boolean; icon: React.ReactNode; label: string; onClick: () => void }) { return <button className={`teacher-tab ${active ? "teacher-tab-active" : ""}`} onClick={onClick}>{icon}{label}</button> }
-
-function LessonList({ lessons, onEdit, onArchive }: { lessons: Lesson[]; onEdit: (lesson: Lesson) => void; onArchive: (id: number) => void }) { return <div className="teacher-panel"><div className="panel-header"><h2>Tất cả bài học</h2><span>{lessons.length} bài học</span></div>{lessons.length ? <div className="teacher-list">{lessons.map((lesson) => <div className="teacher-row" key={lesson.id}><div><div className="flex flex-wrap gap-2"><span className={`status status-${lesson.status}`}>{lesson.status === "published" ? "Đã xuất bản" : lesson.status === "draft" ? "Bản nháp" : "Lưu trữ"}</span>{lesson.grade && <span className="status">Lớp {lesson.grade}</span>}</div><h3>{lesson.title}</h3><p>{lesson.summary || "Chưa có mô tả"}</p></div><div className="row-actions"><button className="button-secondary" onClick={() => onEdit(lesson)}>Chỉnh sửa</button>{lesson.status !== "archived" && <button className="icon-button" title="Lưu trữ" aria-label="Lưu trữ" onClick={() => onArchive(lesson.id)}><Archive size={19} /></button>}</div></div>)}</div> : <div className="empty-state"><BookOpenText size={30} /><h2>Chưa có bài học</h2><p>Tạo bài học đầu tiên để bắt đầu xây dựng thư viện.</p></div>}</div> }
-
-function LessonEditor({ lesson, categories, classes, onSaved, onCancel }: { lesson: Lesson | null; categories: Category[]; classes: ClassItem[]; onSaved: () => Promise<void>; onCancel: () => void }) {
-  const [form, setForm] = useState<LessonPayload>(() => lesson ? { title: lesson.title, slug: lesson.slug, summary: lesson.summary, objectives: lesson.objectives, contentHtml: lesson.contentHtml || "<p></p>", grade: lesson.grade, groupId: lesson.group?.id || null, topicId: lesson.topic?.id || null, status: lesson.status, visibility: lesson.visibility, classIds: lesson.classIds || [] } : blankLesson()); const [saving, setSaving] = useState(false); const [savedId, setSavedId] = useState(lesson?.id || 0); const [file, setFile] = useState<File | null>(null); const [resourceTitle, setResourceTitle] = useState(""); const [linkTitle, setLinkTitle] = useState(""); const [linkUrl, setLinkUrl] = useState(""); const [resources, setResources] = useState<Resource[]>(lesson?.resources || [])
-  const scopedClasses = useMemo(() => classes.filter((item) => item.grade === form.grade), [classes, form.grade]); const update = <K extends keyof LessonPayload>(key: K, value: LessonPayload[K]) => setForm((current) => ({ ...current, [key]: value }))
-  async function save(event: FormEvent) { event.preventDefault(); setSaving(true); try { const result = savedId ? await learningApi.updateLesson(savedId, form) : await learningApi.createLesson(form); setSavedId(result.lesson.id); setForm((current) => ({ ...current, slug: result.lesson.slug })); toast.success(form.status === "published" ? "Bài học đã xuất bản." : "Đã lưu bản nháp."); await onSaved() } catch (error: unknown) { const message = typeof error === "object" && error && "response" in error ? (error as { response?: { data?: { error?: string } } }).response?.data?.error : undefined; toast.error(message || "Không thể lưu bài học.") } finally { setSaving(false) } }
-  async function uploadFile() { if (!savedId || !file) return; try { const response = await learningApi.uploadResource(savedId, resourceTitle || file.name, "", file); setResources((current) => [...current, { ...response.data.resource, kind: "file", description: "", original_filename: file.name, created_at: new Date().toISOString() }]); toast.success("Đã thêm học liệu."); setFile(null); setResourceTitle("") } catch { toast.error("Không thể tải tệp lên.") } }
-  async function addLink() { if (!savedId || !linkTitle || !linkUrl) return; try { const response = await learningApi.addLink(savedId, linkTitle, "", linkUrl); setResources((current) => [...current, { ...response.data.resource, kind: "link", description: "", external_url: linkUrl, created_at: new Date().toISOString() }]); setLinkTitle(""); setLinkUrl(""); toast.success("Đã thêm liên kết.") } catch { toast.error("Liên kết chưa hợp lệ.") } }
-  return <form className="editor-form" onSubmit={save}><div className="editor-form-head"><div><h2>{savedId ? "Chỉnh sửa bài học" : "Tạo bài học"}</h2><p>Lưu nháp để tiếp tục sau hoặc xuất bản khi nội dung đã sẵn sàng.</p></div><div className="row-actions"><button type="button" className="button-secondary" onClick={onCancel}>Hủy</button><button disabled={saving} className="button-primary" type="submit">{saving ? "Đang lưu..." : "Lưu bài học"}</button></div></div><div className="form-grid"><label>Tiêu đề bài học<input value={form.title} onChange={(event) => update("title", event.target.value)} required /></label><Selector label="Trạng thái" value={form.status} onChange={(value) => update("status", value as Lesson["status"])} options={[{ value: "draft", label: "Bản nháp" }, { value: "published", label: "Xuất bản" }, { value: "archived", label: "Lưu trữ" }]} /><label className="form-span-2">Mô tả ngắn<textarea value={form.summary} onChange={(event) => update("summary", event.target.value)} rows={3} /></label><label className="form-span-2">Mục tiêu bài học<textarea value={form.objectives} onChange={(event) => update("objectives", event.target.value)} rows={3} /></label><Selector label="Nhóm kiến thức" value={form.groupId || ""} onChange={(value) => update("groupId", value ? Number(value) : null)} options={categories.filter((item) => item.kind === "group").map((item) => ({ value: item.id, label: item.name }))} placeholder="Chưa phân nhóm" /><Selector label="Chủ đề" value={form.topicId || ""} onChange={(value) => update("topicId", value ? Number(value) : null)} options={categories.filter((item) => item.kind === "topic").map((item) => ({ value: item.id, label: item.name }))} placeholder="Chưa chọn chủ đề" /></div><div className="editor-field"><span>Nội dung bài học</span><RichTextEditor value={form.contentHtml} onChange={(value) => update("contentHtml", value)} /></div><div className="scope-box"><h3>Phạm vi truy cập</h3><div className="form-grid"><Selector label="Quyền xem" value={form.visibility} onChange={(value) => update("visibility", value as Lesson["visibility"])} options={[{ value: "public", label: "Công khai" }, { value: "authenticated", label: "Phải đăng nhập" }, { value: "grade_or_class", label: "Theo khối hoặc lớp" }, { value: "teacher_only", label: "Riêng tư giáo viên" }]} />{form.visibility === "grade_or_class" && <Selector label="Khối" value={form.grade || ""} onChange={(value) => { update("grade", value ? Number(value) : null); update("classIds", []) }} options={[6, 7, 8, 9].map((item) => ({ value: item, label: `Khối ${item}` }))} required />}</div>{form.visibility === "grade_or_class" && <fieldset className="class-scope"><legend>Giới hạn lớp (để trống là tất cả lớp trong khối)</legend>{scopedClasses.length ? scopedClasses.map((item) => <label className="checkbox-row" key={item.id}><input type="checkbox" checked={form.classIds.includes(item.id)} onChange={(event) => update("classIds", event.target.checked ? [...form.classIds, item.id] : form.classIds.filter((id) => id !== item.id))} />{item.name}</label>) : <p>Hãy tạo lớp thuộc khối này trước.</p>}</fieldset>}</div>{savedId ? <div className="resource-upload"><h3>Thêm học liệu</h3><input type="text" value={resourceTitle} onChange={(event) => setResourceTitle(event.target.value)} placeholder="Tên hiển thị tệp (tùy chọn)" /><FilePicker accept=".pdf,.docx,.pptx,image/jpeg,image/png,image/webp" file={file} onChange={setFile} label="Chọn tệp học liệu" hint="PDF, DOCX, PPTX hoặc ảnh; tối đa 20 MB." /><button type="button" className="button-secondary w-fit" disabled={!file} onClick={() => void uploadFile()}><FileArrowUp size={18} />Tải tệp lên</button><div className="resource-link-form"><input value={linkTitle} onChange={(event) => setLinkTitle(event.target.value)} placeholder="Tên liên kết" /><input value={linkUrl} onChange={(event) => setLinkUrl(event.target.value)} placeholder="https://..." /><button type="button" className="button-secondary" disabled={!linkTitle || !linkUrl} onClick={() => void addLink()}>Thêm liên kết</button></div>{resources.length ? <div className="resource-admin-list">{resources.map((resource) => <div key={resource.id}><span>{resource.title}</span><button type="button" className="icon-button" title="Gỡ học liệu" aria-label="Gỡ học liệu" onClick={async () => { await learningApi.deleteResource(resource.id); setResources((current) => current.filter((item) => item.id !== resource.id)) }}><Trash size={18} /></button></div>)}</div> : null}</div> : <p className="form-note">Lưu bài học trước khi thêm học liệu đính kèm.</p>}</form>
+function SimpleLessonList({
+  lessons,
+  onEdit,
+  onDelete,
+}: {
+  lessons: Lesson[]
+  onEdit: (lesson: Lesson) => void
+  onDelete: (id: number) => Promise<void>
+}) {
+  return (
+    <div className="teacher-panel">
+      <div className="teacher-list">
+        {lessons.length ? (
+          lessons.map((lesson) => (
+            <div className="teacher-row" key={lesson.id}>
+              <div>
+                <div className="flex flex-wrap gap-2">
+                  <span className={"status status-" + lesson.status}>
+                    {lesson.status === "published" ? "Đã xuất bản" : "Bản nháp"}
+                  </span>
+                </div>
+                <h3>{lesson.title}</h3>
+                <p>{lesson.summary || "Chưa có mô tả"}</p>
+              </div>
+              <div className="row-actions">
+                <button
+                  className="button-secondary"
+                  onClick={() => onEdit(lesson)}
+                >
+                  Chỉnh sửa
+                </button>
+                <button
+                  className="icon-button text-terracotta"
+                  onClick={() => {
+                    if (window.confirm("Xóa vĩnh viễn bài học này?"))
+                      void onDelete(lesson.id)
+                  }}
+                  aria-label="Xóa bài học"
+                >
+                  <Trash size={18} />
+                </button>
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="empty-state">
+            <BookOpenText size={30} />
+            <h2>Chưa có bài học</h2>
+          </div>
+        )}
+      </div>
+    </div>
+  )
 }
 
-function CategoryManager({ categories, onChanged }: { categories: Category[]; onChanged: () => Promise<void> }) { const [kind, setKind] = useState<Category["kind"]>("topic"); const [name, setName] = useState(""); async function submit(event: FormEvent) { event.preventDefault(); if (!name.trim()) return; try { await learningApi.addCategory(kind, name); setName(""); await onChanged() } catch { toast.error("Không thể thêm danh mục.") } } return <div className="management-grid"><form className="teacher-panel" onSubmit={submit}><h2>Thêm danh mục</h2><Selector label="Loại" value={kind} onChange={(value) => setKind(value as Category["kind"])} options={[{ value: "group", label: "Nhóm kiến thức" }, { value: "topic", label: "Chủ đề" }]} /><label>Tên danh mục<input value={name} onChange={(event) => setName(event.target.value)} required /></label><button className="button-primary mt-5" type="submit"><Plus size={18} />Thêm</button></form><div className="teacher-panel"><h2>Danh mục hiện có</h2>{categories.map((item) => <div className="compact-row" key={item.id}><span>{item.name}</span><button className="icon-button" aria-label="Xóa" title="Xóa" onClick={async () => { await learningApi.deleteCategory(item.id); await onChanged() }}><Trash size={18} /></button></div>)}</div></div> }
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function LessonList({
+  lessons,
+  archived,
+  setArchived,
+  onEdit,
+  onArchive,
+  onRestore,
+  onDelete,
+}: {
+  lessons: Lesson[]
+  archived: boolean
+  setArchived: (value: boolean) => void
+  onEdit: (lesson: Lesson) => void
+  onArchive: (id: number) => Promise<void>
+  onRestore: (id: number) => Promise<void>
+  onDelete: (id: number) => Promise<void>
+}) {
+  return (
+    <div className="teacher-panel">
+      <div className="archive-toolbar">
+        <button
+          className={!archived ? "active" : ""}
+          onClick={() => setArchived(false)}
+        >
+          Đang sử dụng
+        </button>
+        <button
+          className={archived ? "active" : ""}
+          onClick={() => setArchived(true)}
+        >
+          <Archive size={16} />
+          Lưu trữ
+        </button>
+      </div>
+      {lessons.length ? (
+        <div className="teacher-list">
+          {lessons.map((lesson) => (
+            <div className="teacher-row" key={lesson.id}>
+              <div>
+                <div className="flex flex-wrap gap-2">
+                  <span className={"status status-" + lesson.status}>
+                    {lesson.status === "published"
+                      ? "Đã xuất bản"
+                      : lesson.status === "draft"
+                        ? "Bản nháp"
+                        : "Lưu trữ"}
+                  </span>
+                  {lesson.grade && (
+                    <span className="status">Lớp {lesson.grade}</span>
+                  )}
+                </div>
+                <h3>{lesson.title}</h3>
+                <p>{lesson.summary || "Chưa có mô tả"}</p>
+              </div>
+              <div className="row-actions">
+                {archived ? (
+                  <>
+                    <button
+                      className="button-secondary"
+                      onClick={() => void onRestore(lesson.id)}
+                    >
+                      Khôi phục
+                    </button>
+                    <button
+                      className="icon-button text-terracotta"
+                      onClick={() => void onDelete(lesson.id)}
+                      aria-label="Xóa vĩnh viễn"
+                    >
+                      <Trash size={18} />
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      className="button-secondary"
+                      onClick={() => onEdit(lesson)}
+                    >
+                      Chỉnh sửa
+                    </button>
+                    <button
+                      className="icon-button"
+                      onClick={() => void onArchive(lesson.id)}
+                      aria-label="Lưu trữ"
+                    >
+                      <Archive size={19} />
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="empty-state">
+          <BookOpenText size={30} />
+          <h2>{archived ? "Kho lưu trữ trống" : "Chưa có bài học"}</h2>
+        </div>
+      )}
+    </div>
+  )
+}
 
-function ClassManager({ classes, onChanged }: { classes: ClassItem[]; onChanged: () => Promise<void> }) { const [name, setName] = useState(""); const [grade, setGrade] = useState("6"); async function submit(event: FormEvent) { event.preventDefault(); try { await learningApi.addClass(name, Number(grade)); setName(""); await onChanged() } catch { toast.error("Không thể tạo lớp.") } } return <div className="management-grid"><form className="teacher-panel" onSubmit={submit}><h2>Tạo lớp học</h2><label>Tên lớp<input value={name} onChange={(event) => setName(event.target.value)} placeholder="Ví dụ: 6A1" required /></label><Selector label="Khối" value={grade} onChange={setGrade} options={[6, 7, 8, 9].map((item) => ({ value: item, label: `Khối ${item}` }))} /><button className="button-primary mt-5" type="submit"><Plus size={18} />Tạo lớp</button></form><div className="teacher-panel"><h2>Lớp học hiện có</h2>{classes.map((item) => <div className="compact-row" key={item.id}><span><strong>{item.name}</strong><small>Khối {item.grade} · {item.student_count || 0} học sinh</small></span></div>)}</div></div> }
+function LessonEditor({
+  lesson,
+  categories,
+  classes,
+  onSaved,
+  onCancel,
+}: {
+  lesson: Lesson | null
+  categories: Category[]
+  classes: ClassItem[]
+  onSaved: () => Promise<void>
+  onCancel: () => void
+}) {
+  const [form, setForm] = useState<LessonPayload>(() =>
+    lesson
+      ? {
+          title: lesson.title,
+          slug: lesson.slug,
+          summary: lesson.summary,
+          objectives: lesson.objectives,
+          contentHtml: lesson.contentHtml || "<p></p>",
+          grade: lesson.grade,
+          groupId: lesson.group?.id || null,
+          topicId: lesson.topic?.id || null,
+          status: lesson.status,
+          visibility: lesson.visibility,
+          classIds: lesson.classIds || [],
+        }
+      : emptyLesson()
+  )
+  const [savedId, setSavedId] = useState(lesson?.id || 0)
+  const [saving, setSaving] = useState(false)
+  const [file, setFile] = useState<File | null>(null)
+  const [resourceTitle, setResourceTitle] = useState("")
+  const [resources, setResources] = useState<Resource[]>(
+    lesson?.resources || []
+  )
+  const [library, setLibrary] = useState<Resource[]>([])
+  const [attachId, setAttachId] = useState("")
+  useEffect(() => {
+    void learningApi
+      .teacherResources()
+      .then((data) => setLibrary(data.resources))
+  }, [])
+  const update = <K extends keyof LessonPayload>(
+    key: K,
+    value: LessonPayload[K]
+  ) => setForm((current) => ({ ...current, [key]: value }))
+  const scopedClasses = useMemo(
+    () => classes.filter((item) => item.grade === form.grade),
+    [classes, form.grade]
+  )
+  const save = async (event: FormEvent) => {
+    event.preventDefault()
+    setSaving(true)
+    try {
+      const result = savedId
+        ? await learningApi.updateLesson(savedId, form)
+        : await learningApi.createLesson(form)
+      setSavedId(result.lesson.id)
+      setForm((current) => ({ ...current, slug: result.lesson.slug }))
+      await onSaved()
+      toast.success("Đã lưu bài học.")
+    } catch {
+      toast.error("Không thể lưu bài học.")
+    } finally {
+      setSaving(false)
+    }
+  }
+  const upload = async () => {
+    if (!savedId || !file) return
+    try {
+      const response = await learningApi.uploadResource(
+        savedId,
+        resourceTitle || file.name,
+        "",
+        file
+      )
+      setResources((current) => [
+        ...current,
+        {
+          ...response.data.resource,
+          kind: "file",
+          description: "",
+          original_filename: file.name,
+          created_at: new Date().toISOString(),
+        },
+      ])
+      setFile(null)
+      setResourceTitle("")
+      toast.success("Đã thêm học liệu.")
+    } catch {
+      toast.error("Không thể tải học liệu lên.")
+    }
+  }
+  const attach = async () => {
+    if (!savedId || !attachId) return
+    try {
+      await learningApi.attachResource(Number(attachId), savedId)
+      const resource = library.find((item) => item.id === Number(attachId))
+      if (resource)
+        setResources((current) =>
+          current.some((item) => item.id === resource.id)
+            ? current
+            : [...current, resource]
+        )
+      setAttachId("")
+      toast.success("Đã gắn học liệu.")
+    } catch {
+      toast.error("Không thể gắn học liệu.")
+    }
+  }
+  return (
+    <form className="editor-form" onSubmit={save}>
+      <div className="editor-form-head">
+        <div>
+          <h2>{savedId ? "Chỉnh sửa bài học" : "Tạo bài học"}</h2>
+          <p>Chỉ lưu các thông tin cần thiết cho nội dung bài học.</p>
+        </div>
+        <div className="row-actions">
+          <button type="button" className="button-secondary" onClick={onCancel}>
+            Hủy
+          </button>
+          <button disabled={saving} className="button-primary" type="submit">
+            {saving ? "Đang lưu..." : "Lưu bài học"}
+          </button>
+        </div>
+      </div>
+      <div className="form-grid">
+        <label>
+          Tiêu đề bài học
+          <input
+            value={form.title}
+            onChange={(event) => update("title", event.target.value)}
+            required
+          />
+        </label>
+        <Selector
+          label="Trạng thái"
+          value={form.status}
+          onChange={(value) => update("status", value as Lesson["status"])}
+          options={[
+            { value: "draft", label: "Bản nháp" },
+            { value: "published", label: "Xuất bản" },
+          ]}
+        />
+        <label className="form-span-2">
+          Mô tả ngắn
+          <textarea
+            value={form.summary}
+            onChange={(event) => update("summary", event.target.value)}
+            rows={2}
+          />
+        </label>
+        <label className="form-span-2">
+          Mục tiêu
+          <textarea
+            value={form.objectives}
+            onChange={(event) => update("objectives", event.target.value)}
+            rows={3}
+          />
+        </label>
+        <Selector
+          label="Nhóm kiến thức"
+          value={form.groupId || ""}
+          onChange={(value) => update("groupId", value ? Number(value) : null)}
+          options={categories
+            .filter((item) => item.kind === "group")
+            .map((item) => ({ value: item.id, label: item.name }))}
+        />
+        <Selector
+          label="Chủ đề"
+          value={form.topicId || ""}
+          onChange={(value) => update("topicId", value ? Number(value) : null)}
+          options={categories
+            .filter((item) => item.kind === "topic")
+            .map((item) => ({ value: item.id, label: item.name }))}
+        />
+      </div>
+      <div className="editor-field">
+        <span>Nội dung bài học</span>
+        <RichTextEditor
+          value={form.contentHtml}
+          onChange={(value) => update("contentHtml", value)}
+        />
+      </div>
+      <div className="scope-box">
+        <h3>Phạm vi truy cập</h3>
+        <div className="form-grid">
+          <Selector
+            label="Quyền xem"
+            value={form.visibility}
+            onChange={(value) =>
+              update("visibility", value as Lesson["visibility"])
+            }
+            options={[
+              { value: "public", label: "Công khai" },
+              { value: "authenticated", label: "Phải đăng nhập" },
+              { value: "grade_or_class", label: "Theo khối hoặc lớp" },
+              { value: "teacher_only", label: "Riêng tư giáo viên" },
+            ]}
+          />
+          {form.visibility === "grade_or_class" && (
+            <Selector
+              label="Khối"
+              value={form.grade || ""}
+              onChange={(value) => {
+                update("grade", value ? Number(value) : null)
+                update("classIds", [])
+              }}
+              options={[6, 7, 8, 9].map((item) => ({
+                value: item,
+                label: "Khối " + item,
+              }))}
+            />
+          )}
+        </div>
+        {form.visibility === "grade_or_class" && (
+          <div className="class-scope">
+            {scopedClasses.map((item) => (
+              <label className="checkbox-row" key={item.id}>
+                <input
+                  type="checkbox"
+                  checked={form.classIds.includes(item.id)}
+                  onChange={(event) =>
+                    update(
+                      "classIds",
+                      event.target.checked
+                        ? [...form.classIds, item.id]
+                        : form.classIds.filter((id) => id !== item.id)
+                    )
+                  }
+                />
+                {item.name}
+              </label>
+            ))}
+          </div>
+        )}
+      </div>
+      {savedId && (
+        <div className="resource-upload">
+          <div className="resource-attach-row">
+            <Selector
+              label="Gắn học liệu có sẵn"
+              value={attachId}
+              onChange={setAttachId}
+              options={library
+                .filter(
+                  (item) =>
+                    !resources.some((resource) => resource.id === item.id)
+                )
+                .map((item) => ({ value: item.id, label: item.title }))}
+              placeholder="Chọn từ thư viện"
+            />
+            <button
+              type="button"
+              className="button-secondary self-end"
+              disabled={!attachId}
+              onClick={() => void attach()}
+            >
+              Gắn vào bài
+            </button>
+          </div>
+          <h3>Học liệu đính kèm</h3>
+          <input
+            value={resourceTitle}
+            onChange={(event) => setResourceTitle(event.target.value)}
+            placeholder="Tên hiển thị tùy chọn"
+          />
+          <FilePicker
+            accept=".pdf,.docx,.pptx,image/jpeg,image/png,image/webp"
+            file={file}
+            onChange={setFile}
+            label="Chọn file học liệu"
+            hint="Tối đa 20 MB."
+          />
+          <button
+            type="button"
+            className="button-secondary w-fit"
+            disabled={!file}
+            onClick={() => void upload()}
+          >
+            <FileArrowUp size={18} />
+            Tải lên và gắn vào bài
+          </button>
+          {resources.length > 0 && (
+            <div className="resource-admin-list">
+              {resources.map((resource) => (
+                <div key={resource.id}>
+                  <span>{resource.title}</span>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    onClick={() => void learningApi.deleteResource(resource.id)}
+                    aria-label="Xóa học liệu"
+                  >
+                    <Trash size={18} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </form>
+  )
+}
 
-function StudentManager({ accounts, requiresApproval, setRequiresApproval, onChanged }: { accounts: Array<{ id: number; username: string; display_name: string; status: string; created_at: string }>; requiresApproval: boolean; setRequiresApproval: (value: boolean) => void; onChanged: () => Promise<void> }) { const [file, setFile] = useState<File | null>(null); const pending = accounts.filter((item) => item.status === "pending"); async function toggle() { const value = !requiresApproval; await learningApi.updateRegistrationSetting(value); setRequiresApproval(value) } return <div className="student-manager"><div className="teacher-panel"><h2>Đăng ký học sinh</h2><label className="switch-row"><input type="checkbox" checked={requiresApproval} onChange={() => void toggle()} />Yêu cầu teacher duyệt tài khoản tự đăng ký</label><p className="form-note">Tài khoản chờ duyệt không thể đăng nhập.</p></div><div className="teacher-panel"><h2>Import Excel</h2><p className="form-note">Dùng các cột: <code>display_name</code>, <code>username</code>, <code>password</code>, <code>class_name</code>.</p><div className="mt-4"><FilePicker accept=".xlsx,.xls" file={file} onChange={setFile} label="Chọn bảng tính" hint="Chấp nhận tệp Excel .xlsx hoặc .xls." /></div><button type="button" disabled={!file} className="button-primary mt-4" onClick={async () => { if (!file) return; try { const { data } = await learningApi.importStudents(file); toast.success(`Đã import ${data.imported} học sinh.`); setFile(null); await onChanged() } catch { toast.error("Import thất bại. Kiểm tra lại file và tên lớp.") } }}><FileArrowUp size={18} />Import danh sách</button></div><div className="teacher-panel"><h2>Chờ duyệt ({pending.length})</h2>{pending.length ? pending.map((item) => <div className="compact-row" key={item.id}><span><strong>{item.display_name}</strong><small>{item.username}</small></span><div className="row-actions"><button className="icon-button text-leaf" title="Duyệt" aria-label="Duyệt" onClick={async () => { await learningApi.decideAccount(item.id, "approved"); await onChanged() }}><Check size={20} /></button><button className="icon-button" title="Từ chối" aria-label="Từ chối" onClick={async () => { await learningApi.decideAccount(item.id, "rejected"); await onChanged() }}><Trash size={18} /></button></div></div>) : <p className="form-note">Không có đăng ký nào chờ duyệt.</p>}</div></div> }
+function CategoryManager({
+  categories,
+  onChanged,
+}: {
+  categories: Category[]
+  onChanged: () => Promise<void>
+}) {
+  const [kind, setKind] = useState<Category["kind"]>("topic")
+  const [name, setName] = useState("")
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!name.trim()) return
+    try {
+      await learningApi.addCategory(kind, name)
+      setName("")
+      await onChanged()
+    } catch {
+      toast.error("Không thể thêm danh mục.")
+    }
+  }
+  return (
+    <div className="management-grid">
+      <form className="teacher-panel" onSubmit={submit}>
+        <h2>Thêm danh mục</h2>
+        <Selector
+          label="Loại"
+          value={kind}
+          onChange={(value) => setKind(value as Category["kind"])}
+          options={[
+            { value: "group", label: "Nhóm kiến thức" },
+            { value: "topic", label: "Chủ đề" },
+          ]}
+        />
+        <label>
+          Tên danh mục
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+          />
+        </label>
+        <button className="button-primary mt-5">
+          <Plus size={18} />
+          Thêm
+        </button>
+      </form>
+      <div className="teacher-panel">
+        <h2>Danh mục hiện có</h2>
+        {categories.map((item) => (
+          <div className="compact-row" key={item.id}>
+            <span>{item.name}</span>
+            <button
+              className="icon-button"
+              onClick={async () => {
+                if (!window.confirm("Xóa danh mục này?")) return
+                await learningApi.deleteCategory(item.id)
+                await onChanged()
+              }}
+              aria-label="Xóa danh mục"
+            >
+              <Trash size={18} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+function ClassManager({
+  classes,
+  onChanged,
+}: {
+  classes: ClassItem[]
+  onChanged: () => Promise<void>
+}) {
+  const [name, setName] = useState("")
+  const [grade, setGrade] = useState("6")
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    try {
+      await learningApi.addClass(name, Number(grade))
+      setName("")
+      await onChanged()
+    } catch {
+      toast.error("Không thể tạo lớp.")
+    }
+  }
+  return (
+    <div className="management-grid">
+      <form className="teacher-panel" onSubmit={submit}>
+        <h2>Tạo lớp học</h2>
+        <label>
+          Tên lớp
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            required
+          />
+        </label>
+        <Selector
+          label="Khối"
+          value={grade}
+          onChange={setGrade}
+          options={[6, 7, 8, 9].map((item) => ({
+            value: item,
+            label: "Khối " + item,
+          }))}
+        />
+        <button className="button-primary mt-5">
+          <Plus size={18} />
+          Tạo lớp
+        </button>
+      </form>
+      <div className="teacher-panel">
+        <h2>Lớp hiện có</h2>
+        {classes.map((item) => (
+          <div className="compact-row" key={item.id}>
+            <span>
+              <strong>{item.name}</strong>
+              <small>
+                Khối {item.grade} · {item.student_count || 0} học sinh
+              </small>
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

@@ -224,7 +224,7 @@ router.get("/lessons/:slug", async (req, res, next) => {
     const lesson = await fetchLesson("l.slug = $1", req.params.slug)
     if (!lesson || !(await userCanAccessLesson(req.session.user, lesson))) return res.status(404).json({ error: "Không tìm thấy bài học." })
     const { rows: resources } = await pool.query(
-      "SELECT id, title, description, kind, original_filename, external_url, created_at FROM resources WHERE lesson_id = $1 ORDER BY created_at",
+      "SELECT DISTINCT r.id, r.title, r.description, r.kind, r.original_filename, r.external_url, r.created_at FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = $1 OR rl.lesson_id = $1) AND r.archived_at IS NULL ORDER BY r.created_at",
       [lesson.id]
     )
     const { rows: objectives } = await pool.query("SELECT id, body, sort_order FROM lesson_objectives WHERE lesson_id = $1 ORDER BY sort_order", [lesson.id])
@@ -249,9 +249,9 @@ router.get("/resources", async (req, res, next) => {
       `SELECT r.id, r.title, r.description, r.kind, r.original_filename, r.external_url, r.created_at,
        l.id AS lesson_id, l.slug AS lesson_slug, l.title AS lesson_title, l.grade, l.status, l.visibility,
        g.name AS group_name, t.name AS topic_name
-       FROM resources r JOIN lessons l ON l.id = r.lesson_id
+       FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id JOIN lessons l ON l.id = COALESCE(r.lesson_id, rl.lesson_id)
        LEFT JOIN learning_categories g ON g.id = l.group_id LEFT JOIN learning_categories t ON t.id = l.topic_id
-       ${where} ORDER BY r.created_at DESC LIMIT 100`, params
+       ${where} AND r.archived_at IS NULL ORDER BY r.created_at DESC LIMIT 100`, params
     )
     const visible = []
     for (const row of rows) if (await userCanAccessLesson(req.session.user, row)) visible.push({
@@ -278,7 +278,7 @@ router.get("/lessons/:slug/annotations", requireLogin, async (req, res, next) =>
   try {
     const lesson = await accessibleLesson(req, req.params.slug)
     if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
-    const { rows } = await pool.query("SELECT id, quote, prefix, suffix, note, created_at, updated_at FROM lesson_annotations WHERE lesson_id = $1 AND account_id = $2 ORDER BY created_at DESC", [lesson.id, req.session.user.id])
+    const { rows } = await pool.query("SELECT id, quote, prefix, suffix, note, color, created_at, updated_at FROM lesson_annotations WHERE lesson_id = $1 AND account_id = $2 ORDER BY created_at DESC", [lesson.id, req.session.user.id])
     res.json({ annotations: rows })
   } catch (error) { next(error) }
 })
@@ -286,13 +286,13 @@ router.get("/lessons/:slug/annotations", requireLogin, async (req, res, next) =>
 router.post("/lessons/:slug/annotations", requireLogin, async (req, res, next) => {
   try {
     const lesson = await accessibleLesson(req, req.params.slug)
-    const quote = cleanText(req.body?.quote, 1000), prefix = cleanText(req.body?.prefix, 150), suffix = cleanText(req.body?.suffix, 150), note = cleanText(req.body?.note, 2000)
+    const quote = cleanText(req.body?.quote, 1000), prefix = cleanText(req.body?.prefix, 150), suffix = cleanText(req.body?.suffix, 150), note = cleanText(req.body?.note, 2000), color = ["yellow", "green", "blue", "pink"].includes(req.body?.color) ? req.body.color : "yellow"
     if (!lesson || !quote) return res.status(400).json({ error: "Đoạn bôi đen không hợp lệ." })
     const plainContent = sanitizeHtml(lesson.content_html, { allowedTags: [], allowedAttributes: {} }).replace(/\s+/g, " ")
     if (!plainContent.includes(quote.replace(/\s+/g, " "))) return res.status(400).json({ error: "Đoạn bôi đen không còn nằm trong bài học." })
     const { rows } = await pool.query(
-      "INSERT INTO lesson_annotations (lesson_id, account_id, quote, prefix, suffix, note) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id, quote, prefix, suffix, note, created_at, updated_at",
-      [lesson.id, req.session.user.id, quote, prefix, suffix, note]
+      "INSERT INTO lesson_annotations (lesson_id, account_id, quote, prefix, suffix, note, color) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, quote, prefix, suffix, note, color, created_at, updated_at",
+      [lesson.id, req.session.user.id, quote, prefix, suffix, note, color]
     )
     res.status(201).json({ annotation: rows[0] })
   } catch (error) { next(error) }
@@ -400,10 +400,11 @@ router.put("/writing-cards/:id/accept", requireRole(["student"]), async (req, re
 router.get("/resources/:id/download", async (req, res, next) => {
   try {
     const { rows } = await pool.query(
-      `SELECT r.*, l.status, l.visibility, l.grade FROM resources r JOIN lessons l ON l.id = r.lesson_id WHERE r.id = $1`,
+      `SELECT r.*, l.status, l.visibility, l.grade FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id JOIN lessons l ON l.id = COALESCE(r.lesson_id, rl.lesson_id) WHERE r.id = $1 AND r.archived_at IS NULL`,
       [req.params.id]
     )
-    const resource = rows[0]
+    let resource = null
+    for (const candidate of rows) if (candidate.kind === "file" && await userCanAccessLesson(req.session.user, candidate)) { resource = candidate; break }
     if (!resource || resource.kind !== "file" || !(await userCanAccessLesson(req.session.user, resource))) return res.status(404).json({ error: "Không tìm thấy học liệu." })
     return res.download(path.join(uploadsDir, resource.storage_filename), resource.original_filename)
   } catch (error) { return next(error) }
@@ -493,6 +494,14 @@ router.post("/teacher/lessons/:id/archive", async (req, res, next) => {
   } catch (error) { return next(error) }
 })
 
+router.post("/teacher/lessons/:id/restore", async (req, res, next) => {
+  try { const { rowCount } = await pool.query("UPDATE lessons SET status = 'draft', updated_by = $1, updated_at = NOW() WHERE id = $2 AND status = 'archived'", [req.session.user.id, req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy bài học đã lưu trữ." }); res.status(204).end() } catch (error) { next(error) }
+})
+
+router.delete("/teacher/lessons/:id", async (req, res, next) => {
+  try { const { rowCount } = await pool.query("DELETE FROM lessons WHERE id = $1", [req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy bài học." }); res.status(204).end() } catch (error) { next(error) }
+})
+
 router.post("/teacher/lessons/:id/resources/file", upload.single("file"), async (req, res, next) => {
   try {
     if (!req.file) return res.status(400).json({ error: "Chỉ chấp nhận PDF, DOCX, PPTX hoặc ảnh dưới 20 MB." })
@@ -520,16 +529,44 @@ router.post("/teacher/lessons/:id/resources/link", async (req, res, next) => {
   } catch (error) { return next(error) }
 })
 
-router.delete("/teacher/resources/:id", async (req, res, next) => {
+router.get("/teacher/resources", async (req, res, next) => {
   try {
-    const { rows } = await pool.query("DELETE FROM resources WHERE id = $1 RETURNING storage_filename", [req.params.id])
-    if (rows[0]?.storage_filename) fs.unlink(path.join(uploadsDir, rows[0].storage_filename), () => {})
-    res.status(204).end()
+    const archived = req.query.archived === "true"
+    const { rows } = await pool.query(`SELECT r.*, COALESCE(json_agg(json_build_object('id', l.id, 'slug', l.slug, 'title', l.title, 'grade', l.grade, 'group', g.name)) FILTER (WHERE l.id IS NOT NULL), '[]') AS lessons FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id LEFT JOIN lessons l ON l.id = rl.lesson_id LEFT JOIN learning_categories g ON g.id = l.group_id WHERE r.archived_at IS ${archived ? "NOT NULL" : "NULL"} GROUP BY r.id ORDER BY r.created_at DESC`)
+    res.json({ resources: rows })
   } catch (error) { next(error) }
 })
 
-router.get("/teacher/categories", async (_req, res, next) => {
-  try { const { rows } = await pool.query("SELECT id, kind, name FROM learning_categories ORDER BY kind, name"); res.json({ categories: rows }) } catch (error) { next(error) }
+router.post("/teacher/resources/link", async (req, res, next) => {
+  try { const { title, description = "", url } = req.body || {}; if (!String(title || "").trim() || !/^https?:\/\//.test(url || "")) return res.status(400).json({ error: "Tên và đường dẫn hợp lệ là bắt buộc." }); const { rows } = await pool.query("INSERT INTO resources (lesson_id, title, description, kind, external_url, created_by) VALUES (NULL,$1,$2,'link',$3,$4) RETURNING *", [title.trim(), description, url, req.session.user.id]); res.status(201).json({ resource: rows[0] }) } catch (error) { next(error) }
+})
+
+router.post("/teacher/resources/file", upload.single("file"), async (req, res, next) => {
+  try { if (!req.file) return res.status(400).json({ error: "Cần chọn file học liệu." }); const { rows } = await pool.query("INSERT INTO resources (lesson_id, title, description, kind, original_filename, storage_filename, mime_type, size_bytes, created_by) VALUES (NULL,$1,$2,'file',$3,$4,$5,$6,$7) RETURNING *", [String(req.body.title || req.file.originalname).trim(), String(req.body.description || ""), req.file.originalname, req.file.filename, req.file.mimetype, req.file.size, req.session.user.id]); res.status(201).json({ resource: rows[0] }) } catch (error) { if (req.file?.path) fs.unlink(req.file.path, () => {}); next(error) }
+})
+
+router.delete("/teacher/resources/:id", async (req, res, next) => {
+  try { const { rows } = await pool.query("DELETE FROM resources WHERE id = $1 RETURNING storage_filename", [req.params.id]); if (!rows[0]) return res.status(404).json({ error: "Không tìm thấy học liệu." }); if (rows[0].storage_filename) fs.unlink(path.join(uploadsDir, rows[0].storage_filename), () => {}); res.status(204).end() } catch (error) { next(error) }
+})
+
+router.post("/teacher/resources/:id/archive", async (req, res, next) => {
+  try { const { rowCount } = await pool.query("UPDATE resources SET archived_at = NOW() WHERE id = $1 AND archived_at IS NULL", [req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy học liệu đang hoạt động." }); res.status(204).end() } catch (error) { next(error) }
+})
+router.post("/teacher/resources/:id/restore", async (req, res, next) => {
+  try { const { rowCount } = await pool.query("UPDATE resources SET archived_at = NULL WHERE id = $1 AND archived_at IS NOT NULL", [req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy học liệu đã lưu trữ." }); res.status(204).end() } catch (error) { next(error) }
+})
+router.delete("/teacher/resources/:id/hard", async (req, res, next) => {
+  try { const { rows } = await pool.query("DELETE FROM resources WHERE id = $1 AND archived_at IS NOT NULL RETURNING storage_filename", [req.params.id]); if (!rows[0]) return res.status(409).json({ error: "Chỉ có thể xóa vĩnh viễn học liệu đã lưu trữ." }); if (rows[0].storage_filename) fs.unlink(path.join(uploadsDir, rows[0].storage_filename), () => {}); res.status(204).end() } catch (error) { next(error) }
+})
+router.post("/teacher/resources/:id/lessons", async (req, res, next) => {
+  try { await pool.query("INSERT INTO resource_lessons (resource_id, lesson_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [req.params.id, req.body?.lessonId]); res.status(204).end() } catch (error) { next(error) }
+})
+router.delete("/teacher/resources/:id/lessons/:lessonId", async (req, res, next) => {
+  try { await pool.query("DELETE FROM resource_lessons WHERE resource_id = $1 AND lesson_id = $2", [req.params.id, req.params.lessonId]); res.status(204).end() } catch (error) { next(error) }
+})
+
+router.get("/teacher/categories", async (req, res, next) => {
+  try { const archived = req.query.archived === "true"; const { rows } = await pool.query(`SELECT id, kind, name, archived_at FROM learning_categories WHERE archived_at IS ${archived ? "NOT NULL" : "NULL"} ORDER BY kind, name`); res.json({ categories: rows }) } catch (error) { next(error) }
 })
 
 router.post("/teacher/categories", async (req, res, next) => {
@@ -544,6 +581,9 @@ router.post("/teacher/categories", async (req, res, next) => {
 router.delete("/teacher/categories/:id", async (req, res, next) => {
   try { await pool.query("DELETE FROM learning_categories WHERE id = $1", [req.params.id]); res.status(204).end() } catch (error) { next(error) }
 })
+router.post("/teacher/categories/:id/archive", async (req, res, next) => { try { await pool.query("UPDATE learning_categories SET archived_at = NOW(), updated_at = NOW() WHERE id = $1", [req.params.id]); res.status(204).end() } catch (error) { next(error) } })
+router.post("/teacher/categories/:id/restore", async (req, res, next) => { try { await pool.query("UPDATE learning_categories SET archived_at = NULL, updated_at = NOW() WHERE id = $1", [req.params.id]); res.status(204).end() } catch (error) { next(error) } })
+router.delete("/teacher/categories/:id/hard", async (req, res, next) => { try { const { rowCount } = await pool.query("DELETE FROM learning_categories WHERE id = $1 AND archived_at IS NOT NULL", [req.params.id]); if (!rowCount) return res.status(409).json({ error: "Chỉ có thể xóa vĩnh viễn danh mục đã lưu trữ." }); res.status(204).end() } catch (error) { next(error) } })
 
 router.get("/teacher/classes", async (_req, res, next) => {
   try {

@@ -9,7 +9,7 @@ const categories = new Set(["listen", "perspective", "idea", "featured", "journa
 
 function clean(value, max = 4000) {
   return sanitizeHtml(typeof value === "string" ? value : "", { allowedTags: [], allowedAttributes: {} }).trim().slice(0, max)
-}
+     }
 
 function hasSensitiveData(value) {
   return /(?:\b\d{9,11}\b|\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b|https?:\/\/)/i.test(value)
@@ -91,7 +91,7 @@ router.post("/entries", requireRole(["student"]), async (req, res, next) => {
     const payload = {
       topicId: req.body?.topicId ? Number(req.body.topicId) : null, title: clean(req.body?.title, 220), problem: clean(req.body?.problem), evidence: clean(req.body?.evidence), perspectives: clean(req.body?.perspectives), solution: clean(req.body?.solution), actionSteps: clean(req.body?.actionSteps), followUp: clean(req.body?.followUp, 1000), avoidNote: clean(req.body?.avoidNote, 1000), sourceNote: clean(req.body?.sourceNote, 1000), safetyChecked: req.body?.safetyChecked === true,
     }
-    if (!payload.title || !payload.problem || !payload.solution || !payload.actionSteps || !payload.safetyChecked) return res.status(400).json({ error: "Hãy hoàn thành các mục bắt buộc và tự rà soát an toàn." })
+    if (!payload.topicId || !payload.problem || !payload.solution || !payload.actionSteps || !payload.safetyChecked) return res.status(400).json({ error: "Hãy chọn chủ đề và hoàn thành các mục bắt buộc." })
     if (hasSensitiveData(Object.values(payload).filter((item) => typeof item === "string").join(" "))) return res.status(400).json({ error: "Không đưa số điện thoại, email hoặc đường dẫn nhận diện vào nội dung." })
     if (payload.topicId) { const { rows } = await pool.query("SELECT * FROM solution_topics WHERE id = $1", [payload.topicId]); if (!rows[0] || !(await canAccessTopic(req.session.user, rows[0]))) return res.status(403).json({ error: "Không thể gửi vào chủ đề này." }) }
     const code = `HGP-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`
@@ -168,7 +168,7 @@ router.get("/teacher/entries", async (_req, res, next) => {
 })
 
 router.get("/teacher/topics", async (_req, res, next) => {
-  try { const { rows } = await pool.query("SELECT * FROM solution_topics ORDER BY archived_at NULLS FIRST, updated_at DESC"); res.json({ topics: rows }) } catch (error) { next(error) }
+  try { const { rows } = await pool.query("SELECT * FROM solution_topics WHERE archived_at IS NULL ORDER BY updated_at DESC"); res.json({ topics: rows }) } catch (error) { next(error) }
 })
 
 router.post("/teacher/topics", async (req, res, next) => {
@@ -193,11 +193,17 @@ router.put("/teacher/entries/:id/review", async (req, res, next) => {
 })
 
 router.put("/teacher/entries/:id/archive", async (req, res, next) => {
-  try { const archived = req.body?.archived !== false; const { rowCount } = await pool.query("UPDATE solution_entries SET archived_at = CASE WHEN $1 THEN NOW() ELSE NULL END, updated_at = NOW() WHERE id = $2", [archived, req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy nội dung." }); res.status(204).end() } catch (error) { next(error) }
+  try { const { rowCount } = await pool.query("DELETE FROM solution_entries WHERE id = $1", [req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy nội dung." }); res.status(204).end() } catch (error) { next(error) }
+})
+router.delete("/teacher/entries/:id", async (req, res, next) => {
+  try { const { rowCount } = await pool.query("DELETE FROM solution_entries WHERE id = $1", [req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy nội dung." }); res.status(204).end() } catch (error) { next(error) }
 })
 
 router.put("/teacher/topics/:id/archive", async (req, res, next) => {
-  try { const archived = req.body?.archived !== false; const { rowCount } = await pool.query("UPDATE solution_topics SET archived_at = CASE WHEN $1 THEN NOW() ELSE NULL END, updated_at = NOW() WHERE id = $2", [archived, req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy chủ đề." }); res.status(204).end() } catch (error) { next(error) }
+  try { const { rowCount } = await pool.query("DELETE FROM solution_topics WHERE id = $1", [req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy chủ đề." }); res.status(204).end() } catch (error) { next(error) }
+})
+router.delete("/teacher/topics/:id", async (req, res, next) => {
+  try { const { rowCount } = await pool.query("DELETE FROM solution_topics WHERE id = $1", [req.params.id]); if (!rowCount) return res.status(404).json({ error: "Không tìm thấy chủ đề." }); res.status(204).end() } catch (error) { next(error) }
 })
 
 router.get("/teacher/reports", async (_req, res, next) => {

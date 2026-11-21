@@ -42,8 +42,11 @@ CREATE TABLE IF NOT EXISTS learning_categories (
   created_by BIGINT REFERENCES accounts(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  archived_at TIMESTAMPTZ,
   UNIQUE (kind, name)
 );
+
+ALTER TABLE learning_categories ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS lessons (
   id BIGSERIAL PRIMARY KEY,
@@ -85,8 +88,21 @@ CREATE TABLE IF NOT EXISTS resources (
   external_url TEXT,
   created_by BIGINT REFERENCES accounts(id),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  archived_at TIMESTAMPTZ,
   CHECK ((kind = 'file' AND storage_filename IS NOT NULL) OR (kind = 'link' AND external_url IS NOT NULL))
 );
+
+ALTER TABLE resources ALTER COLUMN lesson_id DROP NOT NULL;
+ALTER TABLE resources ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS resource_lessons (
+  resource_id BIGINT NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+  lesson_id BIGINT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (resource_id, lesson_id)
+);
+INSERT INTO resource_lessons (resource_id, lesson_id)
+SELECT id, lesson_id FROM resources WHERE lesson_id IS NOT NULL
+ON CONFLICT DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS lesson_objectives (
   id BIGSERIAL PRIMARY KEY,
@@ -118,9 +134,12 @@ CREATE TABLE IF NOT EXISTS lesson_annotations (
   prefix TEXT NOT NULL DEFAULT '',
   suffix TEXT NOT NULL DEFAULT '',
   note TEXT NOT NULL DEFAULT '',
+  color VARCHAR(16) NOT NULL DEFAULT 'yellow',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE lesson_annotations ADD COLUMN IF NOT EXISTS color VARCHAR(16) NOT NULL DEFAULT 'yellow';
 
 CREATE INDEX IF NOT EXISTS lesson_annotations_owner_idx ON lesson_annotations (lesson_id, account_id, created_at DESC);
 

@@ -1,31 +1,284 @@
-import { ArrowLeft, DownloadSimple, Highlighter, LinkSimple, NotePencil, PaperPlaneTilt, Trash } from "@phosphor-icons/react"
+import {
+  ArrowLeft,
+  DownloadSimple,
+  Highlighter,
+  LinkSimple,
+  NotePencil,
+  PaperPlaneTilt,
+} from "@phosphor-icons/react"
 import { useEffect, useMemo, useState } from "react"
 import toast from "react-hot-toast"
 import { Link, useParams } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
-import { learningApi, type Annotation, type Lesson, type LessonComment, type WritingCard } from "../api/learning"
+import {
+  learningApi,
+  type Annotation,
+  type Lesson,
+  type LessonComment,
+} from "../api/learning"
 
 export function LessonDetailPage() {
-  const { slug = "" } = useParams(); const { user } = useAuth()
-  const [lesson, setLesson] = useState<Lesson | null>(null); const [error, setError] = useState(""); const [annotations, setAnnotations] = useState<Annotation[]>([]); const [comments, setComments] = useState<LessonComment[]>([])
-  const [selection, setSelection] = useState(""); const [note, setNote] = useState(""); const [commentBody, setCommentBody] = useState(""); const [replyTo, setReplyTo] = useState<number | null>(null)
-  useEffect(() => { void learningApi.lesson(slug).then((data) => setLesson(data.lesson)).catch(() => setError("Bài học không tồn tại hoặc bạn chưa có quyền truy cập.")) }, [slug])
-  useEffect(() => { if (user) { void learningApi.annotations(slug).then((data) => setAnnotations(data.annotations)); } else setAnnotations([]); void learningApi.comments(slug).then((data) => setComments(data.comments)).catch(() => setComments([])) }, [slug, user])
-  const objectives = lesson?.objectivesList || []; const completed = objectives.filter((item) => item.completed).length
-  const commentTree = useMemo(() => comments.filter((item) => !item.parent_id).map((item) => ({ ...item, replies: comments.filter((reply) => reply.parent_id === item.id) })), [comments])
-  const captureSelection = () => { const value = window.getSelection()?.toString().trim() || ""; if (value) setSelection(value) }
-  if (error) return <section className="page-status"><div><p className="inline-error">{error}</p><Link className="mt-5 inline-block text-moss" to="/hoc-van">Trở lại Học Văn</Link></div></section>
-  if (!lesson) return <section className="page-status">Đang tải bài học...</section>
-  const addAnnotation = async () => { if (!selection) return; try { const response = await learningApi.addAnnotation(slug, { quote: selection, prefix: "", suffix: "", note }); setAnnotations((current) => [response.annotation, ...current]); setSelection(""); setNote(""); toast.success("Đã lưu ghi chú riêng tư.") } catch { toast.error("Không thể lưu ghi chú cho đoạn này.") } }
-  const toggleObjective = async (id: number) => { try { const result = await learningApi.toggleObjective(slug, id); setLesson((current) => current ? { ...current, objectivesList: current.objectivesList?.map((item) => item.id === id ? { ...item, completed: result.completed } : item) } : current) } catch { toast.error("Không thể cập nhật tiến độ.") } }
-  const sendComment = async () => { if (!commentBody.trim()) return; try { const { comment } = await learningApi.addComment(slug, commentBody, replyTo || undefined); setComments((current) => [...current, comment]); setCommentBody(""); setReplyTo(null) } catch { toast.error("Không thể gửi trao đổi.") } }
-  return <article className="mx-auto max-w-7xl px-4 py-10 lg:px-8 lg:py-16"><Link className="back-link" to="/hoc-van"><ArrowLeft size={18} /> Tất cả bài học</Link><header className="lesson-header max-w-4xl"><div className="flex flex-wrap gap-2"><span className="lesson-tag">{lesson.grade ? `Lớp ${lesson.grade}` : "Liên khối"}</span>{lesson.group && <span className="lesson-tag">{lesson.group.name}</span>}{lesson.topic && <span className="lesson-tag">{lesson.topic.name}</span>}</div><h1>{lesson.title}</h1>{lesson.summary && <p>{lesson.summary}</p>}<small>Cập nhật bởi {lesson.author}</small></header><div className="mt-10 grid gap-10 lg:grid-cols-[minmax(0,1fr)_19rem]"><main><section className="reader-progress lg:hidden"><Progress completed={completed} total={objectives.length} /></section>{lesson.objectives && <section className="lesson-objectives"><NotePencil size={22} /><div><h2>Mục tiêu bài học</h2><p>{lesson.objectives}</p></div></section>}<div className="lesson-content reader-content" onMouseUp={captureSelection} dangerouslySetInnerHTML={{ __html: lesson.contentHtml || "" }} />{user && selection && <section className="annotation-composer"><div><Highlighter size={20} /><strong>Đoạn đã chọn</strong><p>“{selection}”</p></div><textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Viết suy nghĩ của em (không bắt buộc)" rows={2} /><div className="flex justify-end"><button className="button-primary" type="button" onClick={() => void addAnnotation()}>Lưu ghi chú</button></div></section>}{user?.role === "student" && <WritingActivity slug={slug} />}{lesson.resources?.length ? <section className="resource-section"><div className="flex items-baseline justify-between gap-4"><h2>Học liệu đi kèm</h2><span className="text-sm text-ink/55">{lesson.resources.length} tài liệu</span></div><div className="resource-list">{lesson.resources.map((resource) => resource.kind === "link" ? <a key={resource.id} className="resource-item" href={resource.external_url} target="_blank" rel="noreferrer"><LinkSimple size={20} /><span><strong>{resource.title}</strong><small>{resource.description || "Mở liên kết học liệu"}</small></span></a> : <a key={resource.id} className="resource-item" href={`/api/learning/resources/${resource.id}/download`}><DownloadSimple size={20} /><span><strong>{resource.title}</strong><small>{resource.description || resource.original_filename}</small></span></a>)}</div></section> : null}<Discussion userId={user?.id} comments={commentTree} replyTo={replyTo} onReply={setReplyTo} body={commentBody} setBody={setCommentBody} onSend={sendComment} /></main><aside className="reader-rail"><Progress completed={completed} total={objectives.length} />{objectives.length ? <section className="reader-panel"><h2>Mục tiêu của em</h2>{user?.role === "student" ? <div className="objective-list">{objectives.map((item) => <label key={item.id}><input type="checkbox" checked={Boolean(item.completed)} onChange={() => void toggleObjective(item.id)} /> <span>{item.body}</span></label>)}</div> : <p>{user ? "Checklist dành cho học sinh." : "Đăng nhập để tự đánh dấu mục tiêu."}</p>}</section> : null}<section className="reader-panel"><h2>Ghi chú của em</h2>{user ? annotations.length ? <div className="annotation-list">{annotations.map((item) => <div key={item.id}><blockquote>“{item.quote}”</blockquote>{item.note && <p>{item.note}</p>}<button className="icon-button" title="Xóa ghi chú" aria-label="Xóa ghi chú" onClick={async () => { await learningApi.deleteAnnotation(item.id); setAnnotations((current) => current.filter((noteItem) => noteItem.id !== item.id)) }}><Trash size={16} /></button></div>)}</div> : <p>Chọn một đoạn trong nội dung để đánh dấu và ghi lại suy nghĩ.</p> : <p>Đăng nhập để dùng ghi chú riêng tư.</p>}</section></aside></div></article>
+  const { slug = "" } = useParams()
+  const { user } = useAuth()
+  const [lesson, setLesson] = useState<Lesson | null>(null)
+  const [annotations, setAnnotations] = useState<Annotation[]>([])
+  const [selection, setSelection] = useState("")
+  const [comments, setComments] = useState<LessonComment[]>([])
+  const [commentBody, setCommentBody] = useState("")
+  const [replyTo, setReplyTo] = useState<number | null>(null)
+  const [error, setError] = useState("")
+  useEffect(() => {
+    void learningApi
+      .lesson(slug)
+      .then((data) => setLesson(data.lesson))
+      .catch(() => setError("Không thể tải bài học."))
+  }, [slug])
+  useEffect(() => {
+    if (user)
+      void learningApi
+        .annotations(slug)
+        .then((data) => setAnnotations(data.annotations))
+    else setAnnotations([])
+  }, [slug, user])
+  useEffect(() => {
+    void learningApi
+      .comments(slug)
+      .then((data) => setComments(data.comments))
+      .catch(() => setComments([]))
+  }, [slug])
+  const highlightedHtml = useMemo(
+    () => (lesson ? highlightHtml(lesson.contentHtml || "", annotations) : ""),
+    [lesson, annotations]
+  )
+  const captureSelection = () => {
+    const value = window.getSelection()?.toString().trim() || ""
+    if (value) setSelection(value)
+  }
+  const addAnnotation = async () => {
+    if (!selection) return
+    try {
+      const result = await learningApi.addAnnotation(slug, {
+        quote: selection,
+        prefix: "",
+        suffix: "",
+        note: "",
+        color: "yellow",
+      })
+      setAnnotations((current) => [result.annotation, ...current])
+      setSelection("")
+      toast.success("Đã lưu highlight.")
+    } catch {
+      toast.error("Không thể lưu highlight.")
+    }
+  }
+  if (error) return <section className="page-status">{error}</section>
+  if (!lesson)
+    return <section className="page-status">Đang tải bài học...</section>
+  return (
+    <article className="mx-auto max-w-7xl px-4 py-10 lg:px-8 lg:py-16">
+      <Link className="back-link" to="/hoc-van">
+        <ArrowLeft size={18} /> Tất cả bài học
+      </Link>
+      <header className="lesson-header max-w-4xl">
+        <div className="flex flex-wrap gap-2">
+          <span className="lesson-tag">
+            {lesson.grade ? "Lớp " + lesson.grade : "Liên khối"}
+          </span>
+          {lesson.group && (
+            <span className="lesson-tag">{lesson.group.name}</span>
+          )}
+          {lesson.topic && (
+            <span className="lesson-tag">{lesson.topic.name}</span>
+          )}
+        </div>
+        <h1>{lesson.title}</h1>
+        {lesson.summary && <p>{lesson.summary}</p>}
+        <small>Cập nhật bởi {lesson.author}</small>
+      </header>
+      <div className="mt-10 grid gap-10">
+        <main>
+          {lesson.objectives && (
+            <section className="lesson-objectives">
+              <NotePencil size={22} />
+              <div>
+                <h2>Mục tiêu bài học</h2>
+                <p>{lesson.objectives}</p>
+              </div>
+            </section>
+          )}
+          <div
+            className="lesson-content reader-content"
+            onMouseUp={captureSelection}
+            dangerouslySetInnerHTML={{ __html: highlightedHtml }}
+          />
+          {user && selection && (
+            <section className="annotation-composer">
+              <div>
+                <Highlighter size={20} />
+                <strong>Đoạn đã chọn</strong>
+                <p>“{selection}”</p>
+              </div>
+              <div className="flex justify-end">
+                <button
+                  className="button-primary"
+                  type="button"
+                  onClick={() => void addAnnotation()}
+                >
+                  Tô màu
+                </button>
+              </div>
+            </section>
+          )}
+          {lesson.resources?.length ? (
+            <section className="resource-section">
+              <div className="flex items-baseline justify-between gap-4">
+                <h2>Học liệu đi kèm</h2>
+                <span className="text-sm text-ink/55">
+                  {lesson.resources.length} tài liệu
+                </span>
+              </div>
+              <div className="resource-list">
+                {lesson.resources.map((resource) =>
+                  resource.kind === "link" ? (
+                    <a
+                      key={resource.id}
+                      className="resource-item"
+                      href={resource.external_url}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <LinkSimple size={20} />
+                      <span>
+                        <strong>{resource.title}</strong>
+                        <small>{resource.description || "Mở liên kết"}</small>
+                      </span>
+                    </a>
+                  ) : (
+                    <a
+                      key={resource.id}
+                      className="resource-item"
+                      href={
+                        "/api/learning/resources/" + resource.id + "/download"
+                      }
+                    >
+                      <DownloadSimple size={20} />
+                      <span>
+                        <strong>{resource.title}</strong>
+                        <small>
+                          {resource.description || resource.original_filename}
+                        </small>
+                      </span>
+                    </a>
+                  )
+                )}
+              </div>
+            </section>
+          ) : null}
+        </main>
+        <section className="discussion-section">
+          <p className="eyebrow">Trao đổi</p>
+          <h2>Bình luận bài học</h2>
+          {user ? (
+            <div className="discussion-composer">
+              <textarea
+                value={commentBody}
+                onChange={(event) => setCommentBody(event.target.value)}
+                placeholder={
+                  replyTo ? "Viết phản hồi" : "Chia sẻ cách em hiểu bài học"
+                }
+                rows={3}
+              />
+              <div className="flex justify-between">
+                <button className="text-sm" onClick={() => setReplyTo(null)}>
+                  {replyTo ? "Hủy trả lời" : ""}
+                </button>
+                <button
+                  className="button-primary"
+                  disabled={!commentBody.trim()}
+                  onClick={async () => {
+                    try {
+                      const result = await learningApi.addComment(
+                        slug,
+                        commentBody,
+                        replyTo || undefined
+                      )
+                      setComments((current) => [...current, result.comment])
+                      setCommentBody("")
+                      setReplyTo(null)
+                    } catch {
+                      toast.error("Không thể gửi bình luận.")
+                    }
+                  }}
+                >
+                  <PaperPlaneTilt size={17} />
+                  Gửi
+                </button>
+              </div>
+            </div>
+          ) : (
+            <p className="login-note">
+              <Link to="/dang-nhap">Đăng nhập</Link> để bình luận.
+            </p>
+          )}
+          <div className="comment-list">
+            {comments.map((comment) => (
+              <article className="comment-item" key={comment.id}>
+                <div>
+                  <strong>
+                    {comment.status === "deleted"
+                      ? "Bình luận đã gỡ"
+                      : comment.display_name}
+                  </strong>
+                  <small>
+                    {new Date(comment.created_at).toLocaleDateString("vi-VN")}
+                  </small>
+                </div>
+                <p>
+                  {comment.status === "deleted"
+                    ? "Nội dung đã được gỡ."
+                    : comment.body}
+                </p>
+                {user && comment.status === "visible" && (
+                  <button
+                    className="text-sm font-semibold text-moss"
+                    onClick={() => setReplyTo(comment.id)}
+                  >
+                    Trả lời
+                  </button>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      </div>
+    </article>
+  )
 }
 
-function Progress({ completed, total }: { completed: number; total: number }) { const percent = total ? Math.round((completed / total) * 100) : 0; return <section className="reader-progress"><div className="flex items-center justify-between"><span className="font-serif text-xl font-semibold">Tiến độ học</span><span className="text-sm font-semibold text-moss">{percent}%</span></div><div className="progress-track"><span style={{ width: `${percent}%` }} /></div><p>{total ? `${completed}/${total} mục tiêu đã tự đánh dấu` : "Mục tiêu sẽ được giáo viên bổ sung."}</p></section> }
-
-function Discussion({ userId, comments, replyTo, onReply, body, setBody, onSend }: { userId?: number; comments: Array<LessonComment & { replies: LessonComment[] }>; replyTo: number | null; onReply: (id: number | null) => void; body: string; setBody: (value: string) => void; onSend: () => void }) { return <section className="discussion-section"><div><p className="eyebrow">Trao đổi cùng nhau</p><h2>Điều em muốn nói thêm</h2></div>{userId ? <div className="discussion-composer"><textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder={replyTo ? "Viết câu trả lời của em" : "Chia sẻ cách em hiểu bài học này"} rows={3} /><div className="flex items-center justify-between gap-3">{replyTo ? <button className="text-sm font-semibold text-ink/60" onClick={() => onReply(null)}>Hủy trả lời</button> : <span />}<button className="button-primary" disabled={!body.trim()} onClick={onSend}><PaperPlaneTilt size={17} />Gửi trao đổi</button></div></div> : <p className="login-note"><Link to="/dang-nhap">Đăng nhập</Link> để chia sẻ cách em hiểu bài học này.</p>}<div className="comment-list">{comments.length ? comments.map((comment) => <Comment key={comment.id} comment={comment} userId={userId} onReply={onReply} />) : <p className="text-ink/60">Chưa có trao đổi. Em có thể mở đầu cuộc trò chuyện.</p>}</div></section> }
-
-function Comment({ comment, userId, onReply }: { comment: LessonComment & { replies: LessonComment[] }; userId?: number; onReply: (id: number) => void }) { const removed = comment.status === "deleted"; return <article className="comment-item"><div><strong>{removed ? "Bình luận đã được gỡ" : comment.display_name}</strong><small>{new Date(comment.created_at).toLocaleDateString("vi-VN")}</small></div><p>{removed ? "Nội dung này đã được người gửi xóa." : comment.body}</p>{!removed && userId && <button className="text-sm font-semibold text-moss" onClick={() => onReply(comment.id)}>Trả lời</button>}{comment.replies.map((reply) => <article className="comment-reply" key={reply.id}><strong>{reply.status === "deleted" ? "Bình luận đã được gỡ" : reply.display_name}</strong><p>{reply.status === "deleted" ? "Nội dung này đã được người gửi xóa." : reply.body}</p></article>)}</article> }
-
-function WritingActivity({ slug }: { slug: string }) { const [enabled, setEnabled] = useState(false); const [beforeText, setBeforeText] = useState(""); const [afterText, setAfterText] = useState(""); const [revisionNote, setRevisionNote] = useState(""); const [cards, setCards] = useState<WritingCard[]>([]); const [step, setStep] = useState<WritingCard["step"]>("red"); const [positionNote, setPositionNote] = useState(""); const [issueNote, setIssueNote] = useState(""); const [suggestion, setSuggestion] = useState(""); useEffect(() => { void learningApi.writingActivity(slug).then((data) => { setEnabled(true); setBeforeText(data.draft?.before_text || ""); setAfterText(data.draft?.after_text || ""); setRevisionNote(data.draft?.revision_note || ""); setCards(data.cards) }).catch(() => setEnabled(false)) }, [slug]); if (!enabled) return null; const save = async () => { await learningApi.saveWritingDraft(slug, { beforeText, afterText, revisionNote }); toast.success("Đã lưu bản thảo.") }; const add = async () => { try { const { card } = await learningApi.addWritingCard(slug, { step, positionNote, issueNote, suggestion }); setCards((current) => [...current, card]); setPositionNote(""); setIssueNote(""); setSuggestion("") } catch { toast.error("Hãy lưu bản thảo và điền đủ ba mục của thẻ.") } }; return <section className="writing-activity"><p className="eyebrow">Hoạt động chỉnh sửa bài viết</p><h2>Rà soát bằng bốn bước tư duy</h2><div className="writing-drafts"><label>Bản thảo trước khi sửa<textarea value={beforeText} onChange={(event) => setBeforeText(event.target.value)} rows={6} /></label><label>Bản viết sau khi chọn lọc góp ý<textarea value={afterText} onChange={(event) => setAfterText(event.target.value)} rows={6} /></label></div><label>Điểm đã chỉnh sửa<input value={revisionNote} onChange={(event) => setRevisionNote(event.target.value)} /></label><button className="button-secondary mt-4" onClick={() => void save()}>Lưu bản thảo</button><div className="writing-card-form"><div className="writing-step-buttons">{(["red", "yellow", "blue", "green"] as const).map((color) => <button key={color} type="button" className={step === color ? color : ""} onClick={() => setStep(color)}>{color === "red" ? "B1 Nhận diện" : color === "yellow" ? "B2 Phân tích" : color === "blue" ? "B3 Phản biện" : "B4 Hành động"}</button>)}</div><input value={positionNote} onChange={(event) => setPositionNote(event.target.value)} placeholder="1. Vị trí / đoạn cần xem xét" /><input value={issueNote} onChange={(event) => setIssueNote(event.target.value)} placeholder="2. Vấn đề phát hiện" /><textarea value={suggestion} onChange={(event) => setSuggestion(event.target.value)} placeholder="3. Đề xuất chỉnh sửa cụ thể" rows={2} /><button className="button-primary" type="button" onClick={() => void add()}>Thêm thẻ góp ý</button></div><div className="writing-cards">{cards.map((card) => <article key={card.id} className={card.step}><strong>{card.position_note}</strong><p>{card.issue_note}</p><p>{card.suggestion}</p><button className="text-sm font-semibold" onClick={async () => { const { card: updated } = await learningApi.acceptWritingCard(card.id); setCards((current) => current.map((item) => item.id === updated.id ? updated : item)) }}>{card.accepted_at ? "Đã tiếp nhận" : "Đánh dấu đã tiếp nhận"}</button></article>)}</div></section> }
+function highlightHtml(html: string, annotations: Annotation[]) {
+  if (!annotations.length || typeof DOMParser === "undefined") return html
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
+  const nodes: Text[] = []
+  let node: Node | null
+  while ((node = walker.nextNode())) nodes.push(node as Text)
+  annotations.forEach((annotation) => {
+    const target = annotation.quote.trim()
+    if (!target) return
+    const textNode = nodes.find((item) => item.nodeValue?.includes(target))
+    if (!textNode) return
+    const value = textNode.nodeValue || ""
+    const start = value.indexOf(target)
+    const mark = doc.createElement("mark")
+    mark.className = "lesson-highlight " + annotation.color
+    mark.textContent = target
+    const fragment = doc.createDocumentFragment()
+    fragment.append(
+      value.slice(0, start),
+      mark,
+      value.slice(start + target.length)
+    )
+    textNode.parentNode?.replaceChild(fragment, textNode)
+  })
+  return doc.body.innerHTML
+}
