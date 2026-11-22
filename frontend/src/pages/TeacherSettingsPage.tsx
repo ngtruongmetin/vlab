@@ -3,17 +3,24 @@ import { useEffect, useState, type FormEvent } from "react"
 import toast from "react-hot-toast"
 import { learningApi, type ClassItem } from "../api/learning"
 import { TeacherShell } from "../components/TeacherShell"
+import { useAuth } from "../auth/AuthContext"
+import { Selector } from "../components/Selector"
 
 export function TeacherSettingsPage() {
+  const { user, refresh } = useAuth()
   const [requiresApproval, setRequiresApproval] = useState(true)
   const [classes, setClasses] = useState<ClassItem[]>([])
   const [name, setName] = useState("")
   const [grade, setGrade] = useState("6")
+  const [displayName, setDisplayName] = useState(user?.displayName || "")
   useEffect(() => {
     void learningApi
       .registrationSetting()
       .then((data) => setRequiresApproval(data.requiresApproval))
     void learningApi.classes().then((data) => setClasses(data.classes))
+    void learningApi
+      .profile()
+      .then((data) => setDisplayName(data.profile.displayName))
   }, [])
   const update = async () => {
     try {
@@ -36,6 +43,16 @@ export function TeacherSettingsPage() {
       toast.error("Không thể tạo lớp.")
     }
   }
+  const updateProfile = async (event: FormEvent) => {
+    event.preventDefault()
+    try {
+      await learningApi.updateProfile(displayName)
+      await refresh()
+      toast.success("Đã cập nhật tên hiển thị.")
+    } catch {
+      toast.error("Không thể cập nhật hồ sơ.")
+    }
+  }
   return (
     <TeacherShell>
       <section className="mx-auto max-w-5xl px-4 py-10 lg:px-8">
@@ -48,6 +65,20 @@ export function TeacherSettingsPage() {
           <Gear size={42} className="text-moss" />
         </div>
         <div className="settings-grid">
+          <form className="settings-card" onSubmit={updateProfile}>
+            <h2>Hồ sơ giáo viên</h2>
+            <label>
+              Tên hiển thị
+              <input
+                value={displayName}
+                onChange={(event) => setDisplayName(event.target.value)}
+                required
+                minLength={2}
+                maxLength={160}
+              />
+            </label>
+            <button className="button-primary mt-4">Lưu tên</button>
+          </form>
           <section className="settings-card">
             <h2>Tài khoản học sinh</h2>
             <label className="switch-row">
@@ -72,19 +103,15 @@ export function TeacherSettingsPage() {
                 required
               />
             </label>
-            <label>
-              Khối
-              <select
-                value={grade}
-                onChange={(event) => setGrade(event.target.value)}
-              >
-                {[6, 7, 8, 9].map((item) => (
-                  <option key={item} value={item}>
-                    Khối {item}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Selector
+              label="Khối"
+              value={grade}
+              onChange={setGrade}
+              options={[6, 7, 8, 9].map((item) => ({
+                value: item,
+                label: "Khối " + item,
+              }))}
+            />
             <button className="button-primary mt-4">
               <GraduationCap size={18} />
               Tạo lớp

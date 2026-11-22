@@ -11,6 +11,7 @@ import {
 import { useState } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
+import { SiteFooter } from "./SiteFooter"
 
 const links = [
   ["/hoc-van", "Học Văn", BookOpenText],
@@ -108,6 +109,7 @@ export function SiteLayout() {
       <main>
         <Outlet />
       </main>
+      <SiteFooter />
     </div>
   )
 }

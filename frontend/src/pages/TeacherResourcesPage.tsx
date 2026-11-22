@@ -1,8 +1,9 @@
 import { LinkSimple, Trash, UploadSimple } from "@phosphor-icons/react"
 import { useEffect, useState } from "react"
 import toast from "react-hot-toast"
-import { learningApi, type Resource } from "../api/learning"
+import { learningApi, type Lesson, type Resource } from "../api/learning"
 import { FilePicker } from "../components/FilePicker"
+import { Selector } from "../components/Selector"
 import { TeacherShell } from "../components/TeacherShell"
 
 export function TeacherResourcesPage() {
@@ -10,12 +11,17 @@ export function TeacherResourcesPage() {
   const [title, setTitle] = useState("")
   const [url, setUrl] = useState("")
   const [file, setFile] = useState<File | null>(null)
+  const [lessons, setLessons] = useState<Lesson[]>([])
+  const [attachLesson, setAttachLesson] = useState<Record<number, string>>({})
   const load = () =>
     void learningApi
       .teacherResources()
       .then((data) => setResources(data.resources))
       .catch(() => toast.error("Không thể tải thư viện học liệu."))
-  useEffect(load, [])
+  useEffect(() => {
+    load()
+    void learningApi.teacherLessons().then((data) => setLessons(data.lessons))
+  }, [])
   const createLink = async () => {
     try {
       await learningApi.createStandaloneLink(title, "", url)
@@ -48,6 +54,17 @@ export function TeacherResourcesPage() {
     }
     load()
   }
+  const attach = async (resourceId: number) => {
+    const lessonId = attachLesson[resourceId]
+    if (!lessonId) return
+    try {
+      await learningApi.attachResource(resourceId, Number(lessonId))
+      toast.success("Đã gắn học liệu vào bài học.")
+      load()
+    } catch {
+      toast.error("Không thể gắn học liệu.")
+    }
+  }
   return (
     <TeacherShell>
       <section className="mx-auto max-w-7xl px-4 py-10 lg:px-8">
@@ -75,7 +92,7 @@ export function TeacherResourcesPage() {
                 file={file}
                 onChange={setFile}
                 label="Tải file mới"
-                hint="Tối đa 20 MB."
+                hint="Tối đa 512 MB."
               />
             </div>
             <button
@@ -118,6 +135,30 @@ export function TeacherResourcesPage() {
                       "File học liệu"}
                   </p>
                   <small>Đã gắn: {resource.lessons?.length || 0} bài học</small>
+                  <div className="resource-link-picker">
+                    <Selector
+                      label="Gắn vào bài học"
+                      value={attachLesson[resource.id] || ""}
+                      onChange={(value) =>
+                        setAttachLesson((current) => ({
+                          ...current,
+                          [resource.id]: value,
+                        }))
+                      }
+                      options={lessons.map((lesson) => ({
+                        value: lesson.id,
+                        label: lesson.title,
+                      }))}
+                      placeholder="Chọn bài học"
+                    />
+                    <button
+                      className="button-secondary self-end"
+                      disabled={!attachLesson[resource.id]}
+                      onClick={() => void attach(resource.id)}
+                    >
+                      Gắn
+                    </button>
+                  </div>
                 </div>
                 <button
                   className="icon-button text-terracotta"

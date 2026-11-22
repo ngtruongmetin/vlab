@@ -90,7 +90,7 @@ export function SolutionsPage() {
             <strong>04 bước</strong>
             <p>Không phán xét người viết. Góp ý vào vấn đề và ý tưởng.</p>
             <Link to="/hoc-van">
-              Mở học liệu Học Văn <ArrowRight size={16} />
+              Khám phá Học Văn <ArrowRight size={16} />
             </Link>
           </aside>
         </div>

@@ -1,6 +1,7 @@
 const express = require("express")
 const bcrypt = require("bcrypt")
 const { pool } = require("../../config/database")
+const { requireLogin, requireRole } = require("../../middleware/auth")
 
 const router = express.Router()
 
@@ -75,6 +76,14 @@ router.post("/logout", (req, res, next) => {
 router.get("/me", (req, res) => {
   if (!req.session.user) return res.status(401).json({ error: "Chưa đăng nhập." })
   return res.json({ user: req.session.user })
+})
+
+router.get("/profile", requireLogin, requireRole(["teacher"]), async (req, res, next) => {
+  try { const { rows } = await pool.query("SELECT id, username, display_name, role FROM accounts WHERE id = $1", [req.session.user.id]); if (!rows[0]) return res.status(404).json({ error: "Không tìm thấy tài khoản." }); res.json({ profile: publicUser(rows[0]) }) } catch (error) { next(error) }
+})
+
+router.put("/profile", requireLogin, requireRole(["teacher"]), async (req, res, next) => {
+  try { const displayName = String(req.body?.displayName || "").trim(); if (displayName.length < 2 || displayName.length > 160) return res.status(400).json({ error: "Tên hiển thị phải từ 2 đến 160 ký tự." }); const { rows } = await pool.query("UPDATE accounts SET display_name = $1 WHERE id = $2 RETURNING id, username, display_name, role", [displayName, req.session.user.id]); req.session.user = publicUser(rows[0]); res.json({ profile: req.session.user }) } catch (error) { next(error) }
 })
 
 module.exports = router

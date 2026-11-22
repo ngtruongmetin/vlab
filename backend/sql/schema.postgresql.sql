@@ -140,6 +140,8 @@ CREATE TABLE IF NOT EXISTS lesson_annotations (
 );
 
 ALTER TABLE lesson_annotations ADD COLUMN IF NOT EXISTS color VARCHAR(16) NOT NULL DEFAULT 'yellow';
+ALTER TABLE lesson_annotations ADD COLUMN IF NOT EXISTS start_offset INTEGER;
+ALTER TABLE lesson_annotations ADD COLUMN IF NOT EXISTS end_offset INTEGER;
 
 CREATE INDEX IF NOT EXISTS lesson_annotations_owner_idx ON lesson_annotations (lesson_id, account_id, created_at DESC);
 

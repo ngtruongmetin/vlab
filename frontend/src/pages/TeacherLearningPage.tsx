@@ -584,7 +584,7 @@ function LessonEditor({
             file={file}
             onChange={setFile}
             label="Chọn file học liệu"
-            hint="Tối đa 20 MB."
+            hint="Tối đa 512 MB."
           />
           <button
             type="button"
@@ -668,7 +668,7 @@ function CategoryManager({
         <h2>Danh mục hiện có</h2>
         {categories.map((item) => (
           <div className="compact-row" key={item.id}>
-            <span>{item.name}</span>
+            <span><strong>{item.name}</strong><small>{item.kind === "group" ? "Nhóm kiến thức" : "Chủ đề"}</small></span>
             <button
               className="icon-button"
               onClick={async () => {

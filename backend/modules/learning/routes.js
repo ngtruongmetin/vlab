@@ -29,7 +29,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { fileSize: 20 * 1024 * 1024 },
+  limits: { fileSize: 512 * 1024 * 1024 },
   fileFilter: (_req, file, callback) => callback(null, allowedMimeTypes.has(file.mimetype)),
 })
 
@@ -114,7 +114,8 @@ async function userCanAccessLesson(user, lesson) {
 
 async function fetchLesson(where, value) {
   const { rows } = await pool.query(
-    `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name
+    `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
+      (SELECT COUNT(DISTINCT r.id) FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = l.id OR rl.lesson_id = l.id) AND r.archived_at IS NULL) AS resource_count
      FROM lessons l
      LEFT JOIN learning_categories g ON g.id = l.group_id
      LEFT JOIN learning_categories t ON t.id = l.topic_id
@@ -208,7 +209,7 @@ router.get("/lessons", async (req, res, next) => {
     if (topicId) { params.push(Number(topicId)); where += ` AND l.topic_id = $${params.length}` }
     const { rows } = await pool.query(
       `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
-       (SELECT COUNT(*) FROM resources r WHERE r.lesson_id = l.id) AS resource_count
+       (SELECT COUNT(DISTINCT r.id) FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = l.id OR rl.lesson_id = l.id) AND r.archived_at IS NULL) AS resource_count
        FROM lessons l LEFT JOIN learning_categories g ON g.id = l.group_id
        LEFT JOIN learning_categories t ON t.id = l.topic_id LEFT JOIN accounts a ON a.id = l.created_by
        ${where} ORDER BY l.published_at DESC NULLS LAST, l.updated_at DESC LIMIT 100`, params
@@ -278,7 +279,7 @@ router.get("/lessons/:slug/annotations", requireLogin, async (req, res, next) =>
   try {
     const lesson = await accessibleLesson(req, req.params.slug)
     if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
-    const { rows } = await pool.query("SELECT id, quote, prefix, suffix, note, color, created_at, updated_at FROM lesson_annotations WHERE lesson_id = $1 AND account_id = $2 ORDER BY created_at DESC", [lesson.id, req.session.user.id])
+    const { rows } = await pool.query("SELECT id, quote, prefix, suffix, note, color, start_offset, end_offset, created_at, updated_at FROM lesson_annotations WHERE lesson_id = $1 AND account_id = $2 ORDER BY created_at DESC", [lesson.id, req.session.user.id])
     res.json({ annotations: rows })
   } catch (error) { next(error) }
 })
@@ -286,13 +287,13 @@ router.get("/lessons/:slug/annotations", requireLogin, async (req, res, next) =>
 router.post("/lessons/:slug/annotations", requireLogin, async (req, res, next) => {
   try {
     const lesson = await accessibleLesson(req, req.params.slug)
-    const quote = cleanText(req.body?.quote, 1000), prefix = cleanText(req.body?.prefix, 150), suffix = cleanText(req.body?.suffix, 150), note = cleanText(req.body?.note, 2000), color = ["yellow", "green", "blue", "pink"].includes(req.body?.color) ? req.body.color : "yellow"
+    const quote = cleanText(req.body?.quote, 1000), prefix = cleanText(req.body?.prefix, 150), suffix = cleanText(req.body?.suffix, 150), note = cleanText(req.body?.note, 2000), color = "yellow", startOffset = Number.isInteger(req.body?.startOffset) ? Number(req.body.startOffset) : null, endOffset = Number.isInteger(req.body?.endOffset) ? Number(req.body.endOffset) : null
     if (!lesson || !quote) return res.status(400).json({ error: "Đoạn bôi đen không hợp lệ." })
     const plainContent = sanitizeHtml(lesson.content_html, { allowedTags: [], allowedAttributes: {} }).replace(/\s+/g, " ")
     if (!plainContent.includes(quote.replace(/\s+/g, " "))) return res.status(400).json({ error: "Đoạn bôi đen không còn nằm trong bài học." })
     const { rows } = await pool.query(
-      "INSERT INTO lesson_annotations (lesson_id, account_id, quote, prefix, suffix, note, color) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, quote, prefix, suffix, note, color, created_at, updated_at",
-      [lesson.id, req.session.user.id, quote, prefix, suffix, note, color]
+      "INSERT INTO lesson_annotations (lesson_id, account_id, quote, prefix, suffix, note, color, start_offset, end_offset) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id, quote, prefix, suffix, note, color, start_offset, end_offset, created_at, updated_at",
+      [lesson.id, req.session.user.id, quote, prefix, suffix, note, color, startOffset, endOffset]
     )
     res.status(201).json({ annotation: rows[0] })
   } catch (error) { next(error) }
@@ -458,7 +459,8 @@ router.put("/teacher/comments/:id/status", async (req, res, next) => {
 router.get("/teacher/lessons", async (_req, res, next) => {
   try {
     const { rows } = await pool.query(
-      `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name
+       `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
+        (SELECT COUNT(DISTINCT r.id) FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = l.id OR rl.lesson_id = l.id) AND r.archived_at IS NULL) AS resource_count
        FROM lessons l LEFT JOIN learning_categories g ON g.id = l.group_id LEFT JOIN learning_categories t ON t.id = l.topic_id
        LEFT JOIN accounts a ON a.id = l.created_by ORDER BY l.updated_at DESC`
     )
@@ -504,7 +506,7 @@ router.delete("/teacher/lessons/:id", async (req, res, next) => {
 
 router.post("/teacher/lessons/:id/resources/file", upload.single("file"), async (req, res, next) => {
   try {
-    if (!req.file) return res.status(400).json({ error: "Chỉ chấp nhận PDF, DOCX, PPTX hoặc ảnh dưới 20 MB." })
+    if (!req.file) return res.status(400).json({ error: "Chỉ chấp nhận PDF, DOCX, PPTX hoặc ảnh dưới 512 MB." })
     const { rowCount } = await pool.query("SELECT 1 FROM lessons WHERE id = $1", [req.params.id])
     if (!rowCount) { fs.unlinkSync(req.file.path); return res.status(404).json({ error: "Không tìm thấy bài học." }) }
     const title = String(req.body.title || req.file.originalname).trim()
@@ -513,6 +515,7 @@ router.post("/teacher/lessons/:id/resources/file", upload.single("file"), async 
        VALUES ($1,$2,$3,'file',$4,$5,$6,$7,$8) RETURNING id, title`,
       [req.params.id, title, String(req.body.description || ""), req.file.originalname, req.file.filename, req.file.mimetype, req.file.size, req.session.user.id]
     )
+    await pool.query("INSERT INTO resource_lessons (resource_id, lesson_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [rows[0].id, req.params.id])
     return res.status(201).json({ resource: rows[0] })
   } catch (error) { return next(error) }
 })
@@ -525,6 +528,7 @@ router.post("/teacher/lessons/:id/resources/link", async (req, res, next) => {
       `INSERT INTO resources (lesson_id, title, description, kind, external_url, created_by)
        VALUES ($1,$2,$3,'link',$4,$5) RETURNING id, title`, [req.params.id, title.trim(), description, url, req.session.user.id]
     )
+    await pool.query("INSERT INTO resource_lessons (resource_id, lesson_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [rows[0].id, req.params.id])
     return res.status(201).json({ resource: rows[0] })
   } catch (error) { return next(error) }
 })
@@ -672,7 +676,7 @@ router.post("/teacher/students/import", excelUpload.single("file"), async (req, 
 })
 
 router.use((error, _req, res, _next) => {
-  if (error instanceof multer.MulterError) return res.status(400).json({ error: "Tệp không hợp lệ hoặc vượt quá 20 MB." })
+  if (error instanceof multer.MulterError) return res.status(400).json({ error: "Tệp không hợp lệ hoặc vượt quá 512 MB." })
   return res.status(400).json({ error: "Không thể xử lý tệp đã tải lên." })
 })
 

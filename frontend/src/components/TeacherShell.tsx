@@ -11,6 +11,7 @@ import {
 import { useState } from "react"
 import { NavLink, Link } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
+import { SiteFooter } from "./SiteFooter"
 
 const items = [
   ["/giao-vien", "Tổng quan", House],
@@ -78,6 +79,7 @@ export function TeacherShell({ children }: { children: React.ReactNode }) {
           <List size={22} />
         </button>
         {children}
+        <SiteFooter />
       </main>
     </div>
   )
