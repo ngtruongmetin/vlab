@@ -1,7 +1,7 @@
 import api from "./api"
 
-export type SolutionEntry = { id: number; publicCode: string; topicId: number | null; topicTitle: string | null; title: string; problem: string; evidence: string; perspectives: string; solution: string; actionSteps: string; followUp: string; avoidNote: string; sourceNote: string; categories: string[]; status: string; featured: boolean; approvedAt: string | null; createdAt: string; updatedAt: string; teacherNote?: string }
-export type SolutionTopic = { id: number; title: string; prompt: string; grade: number | null }
+export type SolutionEntry = { id: number; publicCode: string; topicId: number | null; topicTitle: string | null; title: string; problem: string; evidence: string; perspectives: string; solution: string; actionSteps: string; followUp: string; avoidNote: string; sourceNote: string; categories: string[]; status: string; featured: boolean; approvedAt: string | null; createdAt: string; updatedAt: string; submittedBy?: number; submittedByName?: string; submittedByUsername?: string; teacherNote?: string }
+export type SolutionTopic = { id: number; title: string; grade: number | null }
 export type SolutionPayload = { topicId?: number | null; title: string; problem: string; evidence: string; perspectives: string; solution: string; actionSteps: string; followUp: string; avoidNote: string; sourceNote: string; safetyChecked: boolean }
 export type SolutionComment = { id: number; parent_id: number | null; body: string; status: "visible" | "hidden" | "deleted"; account_id: number; display_name: string; created_at: string }
 
@@ -19,7 +19,9 @@ export const solutionsApi = {
   deleteComment: (id: number) => api.delete(`/solutions/comments/${id}`),
   teacherEntries: async () => (await api.get<{ entries: SolutionEntry[] }>("/solutions/teacher/entries")).data,
   teacherTopics: async () => (await api.get<{ topics: Array<SolutionTopic & { archived_at: string | null }> }>("/solutions/teacher/topics")).data,
-  createTopic: (payload: { title: string; prompt: string; grade?: number | null; classIds?: number[] }) => api.post("/solutions/teacher/topics", payload),
+  createTopic: (payload: { title: string }) => api.post("/solutions/teacher/topics", payload),
+  updateTopic: (id: number, payload: { title: string }) => api.put(`/solutions/teacher/topics/${id}`, payload),
+  updateTeacherEntry: (id: number, payload: SolutionPayload) => api.put<{ entry: SolutionEntry }>(`/solutions/teacher/entries/${id}`, payload),
   review: (id: number, payload: { status: string; teacherNote: string; categories: string[]; featured: boolean }) => api.put(`/solutions/teacher/entries/${id}/review`, payload),
   deleteEntry: (id: number) => api.delete(`/solutions/teacher/entries/${id}`),
   deleteTopic: (id: number) => api.delete(`/solutions/teacher/topics/${id}`),

@@ -1,10 +1,70 @@
-import { ArrowLeft, Flag, PaperPlaneTilt } from "@phosphor-icons/react"
-import { useEffect, useMemo, useState } from "react"
-import toast from "react-hot-toast"
+import { ArrowLeft, ArrowRight, PencilSimple } from "@phosphor-icons/react"
+import { useCallback, useEffect, useState } from "react"
 import { Link, useParams } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
-import { solutionsApi, type SolutionComment, type SolutionEntry } from "../api/solutions"
+import { solutionsApi, type SolutionEntry } from "../api/solutions"
+import { SubmitModal } from "./SolutionsPage"
 
-export function SolutionEntryPage() { const { id = "" } = useParams(); const { user } = useAuth(); const [entry, setEntry] = useState<SolutionEntry | null>(null); const [comments, setComments] = useState<SolutionComment[]>([]); const [body, setBody] = useState(""); const [replyTo, setReplyTo] = useState<number | null>(null); const [reportOpen, setReportOpen] = useState(false); const [reportReason, setReportReason] = useState(""); const [error, setError] = useState(""); const load = () => { void solutionsApi.entry(Number(id)).then((data) => setEntry(data.entry)).catch(() => setError("Nội dung không tồn tại hoặc chưa được duyệt.")); void solutionsApi.comments(Number(id)).then((data) => setComments(data.comments)).catch(() => setComments([])) }; useEffect(load, [id]); const roots = useMemo(() => comments.filter((item) => !item.parent_id).map((item) => ({ ...item, replies: comments.filter((reply) => reply.parent_id === item.id) })), [comments]); if (error) return <section className="page-status">{error}</section>; if (!entry) return <section className="page-status">Đang tải nội dung...</section>; const send = async () => { try { const { comment } = await solutionsApi.addComment(entry.id, body, replyTo || undefined); setComments((current) => [...current, comment]); setBody(""); setReplyTo(null) } catch { toast.error("Không thể gửi trao đổi.") } }; const report = async () => { try { await solutionsApi.report(entry.id, reportReason); toast.success("Đã gửi báo cáo đến giáo viên."); setReportReason(""); setReportOpen(false) } catch { toast.error("Không thể gửi báo cáo.") } }; return <article className="mx-auto max-w-4xl px-4 py-10 lg:px-8"><Link className="back-link" to="/hop-giai-phap"><ArrowLeft size={18} /> Hộp Giải Pháp</Link><header className="solution-entry-header"><small>{entry.publicCode} · Nội dung đã được kiểm duyệt</small><h1>{entry.title}</h1><p>{entry.problem}</p></header><div className="solution-entry-body"><Section title="Bước 2 - Phân tích và thấu hiểu" text={`${entry.evidence}\n${entry.perspectives}`} /><Section title="Bước 3 - Phản biện và đề xuất" text={entry.solution} /><Section title="Bước 4 - Hành động và lan tỏa" text={entry.actionSteps} />{entry.followUp && <Section title="Theo dõi thay đổi" text={entry.followUp} />}</div><section className="discussion-section"><p className="eyebrow">Trao đổi có trách nhiệm</p><h2>Góp ý vào ý tưởng, không phán xét người viết</h2>{user ? <div className="discussion-composer"><textarea value={body} onChange={(event) => setBody(event.target.value)} placeholder={replyTo ? "Viết phản hồi tôn trọng" : "Bổ sung góc nhìn hoặc dẫn chứng"} rows={3} /><div className="flex justify-between"><button className="text-sm" onClick={() => setReplyTo(null)}>{replyTo ? "Hủy trả lời" : ""}</button><button className="button-solution" disabled={!body.trim()} onClick={() => void send()}><PaperPlaneTilt size={17} />Gửi</button></div></div> : <p className="login-note"><Link to="/dang-nhap">Đăng nhập</Link> để tham gia trao đổi.</p>}<div className="comment-list">{roots.map((comment) => <Comment key={comment.id} comment={comment} userId={user?.id} reply={setReplyTo} />)}</div></section>{user && <section className="report-panel"><button className="inline-flex items-center gap-2 text-sm font-semibold text-terracotta" onClick={() => setReportOpen((current) => !current)}><Flag size={17} />Báo cáo nội dung không phù hợp</button>{reportOpen && <div><textarea value={reportReason} onChange={(event) => setReportReason(event.target.value)} placeholder="Nêu ngắn gọn lý do để giáo viên xem xét" rows={2} /><button className="button-secondary mt-3" disabled={!reportReason.trim()} onClick={() => void report()}>Gửi báo cáo</button></div>}</section>}</article> }
-function Section({ title, text }: { title: string; text: string }) { return <section><h2>{title}</h2><p>{text}</p></section> }
-function Comment({ comment, userId, reply }: { comment: SolutionComment & { replies: SolutionComment[] }; userId?: number; reply: (id: number) => void }) { return <article className="comment-item"><strong>{comment.status === "deleted" ? "Bình luận đã được gỡ" : comment.display_name}</strong><p>{comment.status === "deleted" ? "Nội dung này đã được xóa." : comment.body}</p>{comment.status === "visible" && userId && <button className="text-sm font-semibold text-moss" onClick={() => reply(comment.id)}>Trả lời</button>}{comment.replies.map((item) => <article className="comment-reply" key={item.id}><strong>{item.status === "deleted" ? "Bình luận đã được gỡ" : item.display_name}</strong><p>{item.status === "deleted" ? "Nội dung này đã được xóa." : item.body}</p></article>)}</article> }
+const steps = [
+  ["Vấn đề cần lắng nghe", "problem"],
+  ["Góc nhìn đa chiều", "evidence"],
+  ["Ý tưởng giải pháp", "solution"],
+  ["Giải pháp được quan tâm", "actionSteps"],
+  ["Nhật ký thay đổi", "followUp"],
+] as const
+
+export function SolutionEntryPage() {
+  const { id = "" } = useParams()
+  const { user } = useAuth()
+  const [entry, setEntry] = useState<SolutionEntry | null>(null)
+  const [active, setActive] = useState(0)
+  const [error, setError] = useState("")
+  const [editing, setEditing] = useState(false)
+
+  const load = useCallback(() => {
+    void solutionsApi.entry(Number(id))
+      .then((data) => setEntry(data.entry))
+      .catch(() => setError("Nội dung không tồn tại hoặc chưa được duyệt."))
+  }, [id])
+
+  useEffect(() => { load() }, [load])
+
+  if (error) return <section className="page-status">{error}</section>
+  if (!entry) return <section className="page-status">Đang tải nội dung...</section>
+
+  const field = steps[active][1] as keyof SolutionEntry
+  const text = String(entry[field] || "")
+  const canEdit = user?.role === "teacher" || entry.submittedBy === user?.id
+
+  return (
+    <>
+      <article className="mx-auto max-w-4xl px-4 py-10 lg:px-8">
+        <Link className="back-link" to="/hop-giai-phap">
+          <ArrowLeft size={18} />Hộp Giải Pháp
+        </Link>
+        <header className="solution-entry-header">
+          <small>{entry.publicCode} · {entry.topicTitle || "Chủ đề học đường"}</small>
+          <div className="solution-entry-title-row">
+            <h1>{entry.title}</h1>
+            {canEdit && <button className="button-secondary" onClick={() => setEditing(true)}><PencilSimple size={17} />Chỉnh sửa giải pháp</button>}
+          </div>
+          <p>Đọc từng quá trình để theo dõi cách vấn đề được phân tích và giải quyết.</p>
+          {user?.role === "teacher" && <p className="solution-entry-author">Người gửi: <strong>{entry.submittedByName || "Không rõ"}</strong> · @{entry.submittedByUsername || "?"}</p>}
+        </header>
+        <nav className="process-timeline entry-timeline">
+          {steps.map((item, index) => <button key={item[1]} className={index === active ? "active" : ""} onClick={() => setActive(index)}><span>{index + 1}</span>{item[0]}</button>)}
+        </nav>
+        <section className="solution-process-reader">
+          <p className="eyebrow">Quá trình {active + 1}/5</p>
+          <h2>{steps[active][0]}</h2>
+          {text ? <p>{text}</p> : <p className="text-ink/55">Phần này sẽ được bổ sung sau khi giải pháp được áp dụng.</p>}
+          <div className="mt-8 flex justify-between">
+            <button className="button-secondary" disabled={!active} onClick={() => setActive((value) => value - 1)}><ArrowLeft size={17} />Trước</button>
+            <button className="button-solution" disabled={active === steps.length - 1} onClick={() => setActive((value) => value + 1)}>Tiếp <ArrowRight size={17} /></button>
+          </div>
+        </section>
+      </article>
+      {editing && <SubmitModal topics={[]} entry={entry} onClose={() => setEditing(false)} onDone={() => { setEditing(false); load() }} />}
+    </>
+  )
+}

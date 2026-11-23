@@ -55,13 +55,16 @@ router.post("/register", async (req, res, next) => {
     const needsApproval = rows[0]?.value !== false
     const passwordHash = await bcrypt.hash(password, 12)
     const client = await pool.connect()
+    let account
     try {
       await client.query("BEGIN")
       const { rows: classRows } = await client.query("INSERT INTO classes (name, grade) VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET grade = EXCLUDED.grade RETURNING id", [normalizedClass, Number(normalizedClass[0])])
-      const { rows: accounts } = await client.query("INSERT INTO accounts (username, password_hash, display_name, role, status, requested_class) VALUES ($1,$2,$3,'student',$4,$5) RETURNING id", [username.trim(), passwordHash, displayName.trim(), needsApproval ? "pending" : "approved", normalizedClass])
-      await client.query("INSERT INTO enrollments (student_id, class_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [accounts[0].id, classRows[0].id])
+      const { rows: accounts } = await client.query("INSERT INTO accounts (username, password_hash, display_name, role, status, requested_class) VALUES ($1,$2,$3,'student',$4,$5) RETURNING id, username, display_name, role", [username.trim(), passwordHash, displayName.trim(), needsApproval ? "pending" : "approved", normalizedClass])
+      account = accounts[0]
+      await client.query("INSERT INTO enrollments (student_id, class_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [account.id, classRows[0].id])
       await client.query("COMMIT")
     } catch (error) { await client.query("ROLLBACK"); throw error } finally { client.release() }
+    if (!needsApproval) req.session.user = publicUser(account)
     return res.status(201).json({ pending: needsApproval })
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "Tên đăng nhập đã được sử dụng." })

@@ -471,7 +471,7 @@ router.get("/teacher/lessons", async (_req, res, next) => {
 router.get("/teacher/lessons/:id", async (req, res, next) => {
   try {
     const lesson = await fetchLesson("l.id = $1", req.params.id)
-    if (!lesson) return res.status(404).json({ error: "KhÃ´ng tÃ¬m tháº¥y bÃ i há»c." })
+    if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
     const { rows: resources } = await pool.query("SELECT DISTINCT r.id, r.title, r.description, r.kind, r.original_filename, r.external_url, r.created_at FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = $1 OR rl.lesson_id = $1) AND r.archived_at IS NULL ORDER BY r.created_at", [lesson.id])
     const { rows: scopes } = await pool.query("SELECT class_id FROM lesson_class_scopes WHERE lesson_id = $1", [lesson.id])
     res.json({ lesson: { ...lessonDto(lesson, true), classIds: scopes.map((item) => item.class_id), resources } })
@@ -644,7 +644,7 @@ function studentInput(body, passwordRequired) {
   const classId = Number(body?.classId)
   const status = String(body?.status || "approved")
   if (!displayName || !/^[a-zA-Z0-9._-]{3,64}$/.test(username) || !Number.isInteger(classId) || !["pending", "approved", "rejected"].includes(status) || (passwordRequired && password.length < 8) || (!passwordRequired && password && password.length < 8)) {
-    throw new Error("Thong tin hoc sinh khong hop le.")
+    throw new Error("Thông tin học sinh không hợp lệ.")
   }
   return { displayName, username, password, classId, status }
 }
@@ -665,7 +665,7 @@ router.post("/teacher/students", async (req, res, next) => {
   try {
     const input = studentInput(req.body, true)
     const { rows: classRows } = await client.query("SELECT id FROM classes WHERE id = $1", [input.classId])
-    if (!classRows[0]) return res.status(400).json({ error: "Khong tim thay lop hoc." })
+    if (!classRows[0]) return res.status(400).json({ error: "Không tìm thấy lớp học." })
     await client.query("BEGIN")
     const hash = await bcrypt.hash(input.password, 12)
     const { rows } = await client.query("INSERT INTO accounts (username, password_hash, display_name, role, status) VALUES ($1,$2,$3,'student',$4) RETURNING id", [input.username, hash, input.displayName, input.status])
@@ -675,8 +675,8 @@ router.post("/teacher/students", async (req, res, next) => {
     res.status(201).json({ account })
   } catch (error) {
     await client.query("ROLLBACK")
-    if (error.code === "23505") return res.status(409).json({ error: "Username da ton tai." })
-    res.status(400).json({ error: error.message || "Khong the tao hoc sinh." })
+    if (error.code === "23505") return res.status(409).json({ error: "Tên đăng nhập đã tồn tại." })
+    res.status(400).json({ error: error.message || "Không thể tạo học sinh." })
   } finally { client.release() }
 })
 
@@ -686,14 +686,14 @@ router.put("/teacher/students/:id", async (req, res, next) => {
     const input = studentInput(req.body, false)
     const studentId = Number(req.params.id)
     const { rows: classRows } = await client.query("SELECT id FROM classes WHERE id = $1", [input.classId])
-    if (!classRows[0]) return res.status(400).json({ error: "Khong tim thay lop hoc." })
+    if (!classRows[0]) return res.status(400).json({ error: "Không tìm thấy lớp học." })
     await client.query("BEGIN")
     const fields = input.password ? ", password_hash = $5" : ""
     const values = input.password
       ? [input.username, input.displayName, input.status, studentId, await bcrypt.hash(input.password, 12)]
       : [input.username, input.displayName, input.status, studentId]
     const { rowCount } = await client.query(`UPDATE accounts SET username = $1, display_name = $2, status = $3, updated_at = NOW()${fields} WHERE id = $4 AND role = 'student'`, values)
-    if (!rowCount) throw new Error("Khong tim thay hoc sinh.")
+    if (!rowCount) throw new Error("Không tìm thấy học sinh.")
     await client.query("DELETE FROM enrollments WHERE student_id = $1", [studentId])
     await client.query("INSERT INTO enrollments (student_id, class_id) VALUES ($1,$2)", [studentId, input.classId])
     const account = await studentDto(client, studentId)
@@ -701,15 +701,15 @@ router.put("/teacher/students/:id", async (req, res, next) => {
     res.json({ account })
   } catch (error) {
     await client.query("ROLLBACK")
-    if (error.code === "23505") return res.status(409).json({ error: "Username da ton tai." })
-    res.status(400).json({ error: error.message || "Khong the cap nhat hoc sinh." })
+    if (error.code === "23505") return res.status(409).json({ error: "Tên đăng nhập đã tồn tại." })
+    res.status(400).json({ error: error.message || "Không thể cập nhật học sinh." })
   } finally { client.release() }
 })
 
 router.delete("/teacher/students/:id", async (req, res, next) => {
   try {
     const { rowCount } = await pool.query("DELETE FROM accounts WHERE id = $1 AND role = 'student'", [req.params.id])
-    if (!rowCount) return res.status(404).json({ error: "Khong tim thay hoc sinh." })
+    if (!rowCount) return res.status(404).json({ error: "Không tìm thấy học sinh." })
     res.status(204).end()
   } catch (error) { next(error) }
 })

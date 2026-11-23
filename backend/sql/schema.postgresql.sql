@@ -207,6 +207,33 @@ ALTER TABLE solution_entries ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
 CREATE INDEX IF NOT EXISTS solution_entries_browse_idx ON solution_entries (status, featured, approved_at DESC);
 CREATE INDEX IF NOT EXISTS solution_entries_topic_idx ON solution_entries (topic_id, status, updated_at DESC);
 
+CREATE TABLE IF NOT EXISTS solution_entry_revisions (
+  id BIGSERIAL PRIMARY KEY,
+  entry_id BIGINT NOT NULL REFERENCES solution_entries(id) ON DELETE CASCADE,
+  revision_number INTEGER NOT NULL,
+  problem TEXT NOT NULL,
+  evidence TEXT NOT NULL,
+  solution TEXT NOT NULL,
+  action_steps TEXT NOT NULL,
+  follow_up TEXT NOT NULL DEFAULT '',
+  status VARCHAR(24) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'changes_requested', 'approved', 'rejected')),
+  teacher_note TEXT NOT NULL DEFAULT '',
+  reviewed_by BIGINT REFERENCES accounts(id),
+  reviewed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (entry_id, revision_number)
+);
+
+CREATE INDEX IF NOT EXISTS solution_entry_revisions_entry_idx ON solution_entry_revisions (entry_id, revision_number DESC);
+
+INSERT INTO solution_entry_revisions (entry_id, revision_number, problem, evidence, solution, action_steps, follow_up, status, teacher_note, reviewed_by, reviewed_at, created_at, updated_at)
+SELECT id, 1, problem, CONCAT_WS(E'\n\n', evidence, perspectives), solution, action_steps, follow_up,
+       CASE WHEN status = 'approved' THEN 'approved' WHEN status = 'changes_requested' THEN 'changes_requested' WHEN status = 'rejected' THEN 'rejected' ELSE 'pending' END,
+       teacher_note, approved_by, approved_at, created_at, updated_at
+FROM solution_entries
+WHERE NOT EXISTS (SELECT 1 FROM solution_entry_revisions revision WHERE revision.entry_id = solution_entries.id);
+
 CREATE TABLE IF NOT EXISTS solution_comments (
   id BIGSERIAL PRIMARY KEY,
   entry_id BIGINT NOT NULL REFERENCES solution_entries(id) ON DELETE CASCADE,

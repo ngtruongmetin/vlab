@@ -1,8 +1,12 @@
-import { BookOpenText, Chalkboard, Gear, Lightbulb, Sparkle, TreeStructure, Files } from "@phosphor-icons/react"
+import { ArrowRight, BookOpenText, Chalkboard, ClockCounterClockwise, Files, Gear, Lightbulb, Sparkle, TreeStructure } from "@phosphor-icons/react"
+import { useCallback, useEffect, useState } from "react"
+import toast from "react-hot-toast"
 import { Link } from "react-router-dom"
+import { solutionsApi, type SolutionEntry } from "../api/solutions"
 import { useAuth } from "../auth/AuthContext"
 import { MyEntries } from "./SolutionsPage"
 import { TeacherShell } from "../components/TeacherShell"
+import { readLearningHistory, type LearningVisit } from "../utils/learningHistory"
 
 const teacherFeatures = [
   { title: "Học Văn", description: "Xây dựng bài học, học liệu, danh mục, lớp học và tài khoản học sinh.", path: "/giao-vien/hoc-van", icon: BookOpenText, active: true },
@@ -17,8 +21,41 @@ const teacherFeatures = [
 export function DashboardPage() {
   const { user } = useAuth()
   const isTeacher = user?.role === "teacher"
-  if (!isTeacher) return <section className="mx-auto max-w-7xl px-4 py-14 lg:px-8"><p className="eyebrow">Không gian học tập</p><h1 className="mt-3 text-4xl font-bold text-ink">Chào {user?.displayName}</h1><p className="mt-4 max-w-2xl text-lg text-slate-600">Tiến độ học tập, bài luyện và hoạt động của em sẽ xuất hiện ở đây.</p><div className="mt-10"><MyEntries /></div></section>
+  if (!isTeacher) return <StudentDashboard accountId={user?.id || ""} displayName={user?.displayName || "em"} />
   return <TeacherShell><section className="mx-auto max-w-7xl px-4 py-14 lg:px-8"><div className="teacher-heading"><div><p className="eyebrow">Góc giáo viên</p><h1>Chào {user?.displayName}</h1><p>Chọn một không gian để bắt đầu quản lý nội dung và hoạt động học tập.</p></div></div><div className="teacher-dashboard-grid">{teacherFeatures.map((feature) => <FeatureCard key={feature.title} {...feature} />)}</div></section></TeacherShell>
+}
+
+function StudentDashboard({ accountId, displayName }: { accountId: number | string; displayName: string }) {
+  const [history, setHistory] = useState<LearningVisit[]>([])
+  const [entries, setEntries] = useState<SolutionEntry[]>([])
+  const [loadingEntries, setLoadingEntries] = useState(true)
+  const [entryError, setEntryError] = useState(false)
+  const loadEntries = useCallback(async () => {
+    setLoadingEntries(true)
+    setEntryError(false)
+    try {
+      const data = await solutionsApi.myEntries()
+      setEntries(data.entries)
+    } catch {
+      setEntryError(true)
+      toast.error("Không thể tải lịch sử đóng góp.")
+    } finally {
+      setLoadingEntries(false)
+    }
+  }, [])
+  useEffect(() => {
+    setHistory(readLearningHistory(accountId))
+    void loadEntries()
+  }, [accountId, loadEntries])
+  const pendingCount = entries.filter((entry) => entry.status === "pending").length
+  return <section className="student-dashboard mx-auto max-w-7xl px-4 py-10 lg:px-8 lg:py-14">
+    <header className="student-welcome"><div><p className="eyebrow">Không gian học tập</p><h1>Chào, {displayName}</h1><p>Bài em đã đọc và những điều em đã đóng góp được lưu tại đây.</p></div><Link className="button-primary" to="/hoc-van"><BookOpenText size={19} />Mở Học Văn</Link></header>
+    <dl className="student-summary"><div><dt>Bài đã ghé</dt><dd>{history.length}</dd></div><div><dt>Giải pháp đã gửi</dt><dd>{entries.length}</dd></div><div><dt>Đang chờ duyệt</dt><dd>{pendingCount}</dd></div></dl>
+    <div className="student-home-grid"><section className="student-history"><div className="student-section-heading"><div><p className="eyebrow">Hành trình học</p><h2>Học gần đây</h2></div><ClockCounterClockwise size={24} /></div>{history.length ? <ol>{history.slice(0, 5).map((visit, index) => <li key={visit.slug}><span className="student-history-number">{String(index + 1).padStart(2, "0")}</span><div><Link to={`/hoc-van/${visit.slug}`}>{visit.title}</Link><small>{[visit.grade ? `Lớp ${visit.grade}` : "Liên khối", visit.group, new Date(visit.visitedAt).toLocaleDateString("vi-VN")].filter(Boolean).join(" · ")}</small></div><Link className="student-history-open" aria-label={`Mở bài ${visit.title}`} to={`/hoc-van/${visit.slug}`}><ArrowRight size={18} /></Link></li>)}</ol> : <div className="student-empty-history"><p>Những bài em mở sẽ hiện ở đây.</p><Link to="/hoc-van">Tìm bài học đầu tiên <ArrowRight size={16} /></Link></div>}</section>
+      <aside className="student-explore"><p className="eyebrow">Khám phá</p><h2>Em muốn làm gì tiếp?</h2><Link to="/hoc-van"><BookOpenText size={20} /><span><strong>Học Văn</strong><small>Bài học và mục tiêu</small></span><ArrowRight size={18} /></Link><Link to="/hoc-lieu"><Files size={20} /><span><strong>Học liệu</strong><small>Tài liệu đọc và tham khảo</small></span><ArrowRight size={18} /></Link><Link to="/hop-giai-phap"><Lightbulb size={20} /><span><strong>Hộp Giải Pháp</strong><small>Đọc và gửi ý tưởng</small></span><ArrowRight size={18} /></Link></aside>
+    </div>
+    {entryError ? <section className="student-contributions"><h2>Lịch sử đóng góp</h2><p>Không tải được bài đã gửi.</p><button className="button-secondary mt-4" onClick={() => void loadEntries()}>Thử lại</button></section> : loadingEntries ? <section className="student-contributions"><h2>Lịch sử đóng góp</h2><div className="student-loading-line" /></section> : <MyEntries entries={entries} onRefresh={() => void loadEntries()} />}
+  </section>
 }
 
 function FeatureCard({ title, description, path, icon: Icon, active }: (typeof teacherFeatures)[number]) {

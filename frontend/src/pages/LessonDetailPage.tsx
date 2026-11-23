@@ -14,6 +14,7 @@ import {
   type Lesson,
   type LessonComment,
 } from "../api/learning"
+import { recordLearningVisit } from "../utils/learningHistory"
 
 export function LessonDetailPage() {
   const { slug = "" } = useParams()
@@ -26,9 +27,18 @@ export function LessonDetailPage() {
   useEffect(() => {
     void learningApi
       .lesson(slug)
-      .then((data) => setLesson(applyLocalObjectives(data.lesson, user?.id)))
+      .then((data) => {
+        const nextLesson = applyLocalObjectives(data.lesson, user?.id)
+        setLesson(nextLesson)
+        if (user?.role === "student") recordLearningVisit(user.id, {
+          slug: nextLesson.slug,
+          title: nextLesson.title,
+          grade: nextLesson.grade,
+          group: nextLesson.group?.name || null,
+        })
+      })
       .catch(() => setError("Không thể tải bài học."))
-  }, [slug, user?.id])
+  }, [slug, user?.id, user?.role])
   useEffect(() => {
     void learningApi
       .comments(slug)
