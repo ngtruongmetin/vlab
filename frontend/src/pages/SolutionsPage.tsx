@@ -24,7 +24,6 @@ const categoryMeta = [
   { value: "perspective", label: "Góc nhìn đa chiều" },
   { value: "idea", label: "Ý tưởng giải pháp" },
   { value: "featured", label: "Giải pháp được quan tâm" },
-  { value: "journal", label: "Nhật ký thay đổi" },
 ]
 export const blank: SolutionPayload = {
   title: "",
@@ -89,9 +88,6 @@ export function SolutionsPage() {
             <span>Quy trình chung</span>
             <strong>04 bước</strong>
             <p>Không phán xét người viết. Góp ý vào vấn đề và ý tưởng.</p>
-            <Link to="/hoc-van">
-              Khám phá Học Văn <ArrowRight size={16} />
-            </Link>
           </aside>
         </div>
       </header>
@@ -137,6 +133,9 @@ export function SolutionsPage() {
           category={category}
           setCategory={setCategory}
         />
+        <div className="mt-10 text-center">
+          <button className="button-solution" onClick={openSubmit}>Gửi giải pháp <ArrowRight size={18} /></button>
+        </div>
       </div>
       {submitOpen && (
         <SubmitModal

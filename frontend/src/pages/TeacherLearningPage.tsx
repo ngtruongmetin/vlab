@@ -135,8 +135,10 @@ export function TeacherLearningPage() {
             <SimpleLessonList
               lessons={lessons.filter((item) => item.status !== "archived")}
               onEdit={(lesson) => {
-                setEditing(lesson)
-                setCreating(false)
+                void learningApi.teacherLesson(lesson.id).then(({ lesson: detail }) => {
+                  setEditing(detail)
+                  setCreating(false)
+                }).catch(() => toast.error("Không thể tải nội dung bài học."))
               }}
               onDelete={async (id) => {
                 await learningApi.deleteLesson(id)
@@ -207,7 +209,6 @@ function SimpleLessonList({
   )
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function LessonList({
   lessons,
   archived,
@@ -549,8 +550,9 @@ function LessonEditor({
           </div>
         )}
       </div>
-      {savedId && (
-        <div className="resource-upload">
+      <div className="resource-upload" aria-disabled={!savedId}>
+        {!savedId ? <div><h3>Học liệu đính kèm</h3><p className="form-note">Lưu nháp bài học lần đầu để mở phần gắn và tải học liệu.</p></div> : (
+        <>
           <div className="resource-attach-row">
             <Selector
               label="Gắn học liệu có sẵn"
@@ -603,8 +605,13 @@ function LessonEditor({
                   <button
                     type="button"
                     className="icon-button"
-                    onClick={() => void learningApi.deleteResource(resource.id)}
-                    aria-label="Xóa học liệu"
+                    onClick={() => {
+                      if (!savedId) return
+                      void learningApi.detachResource(resource.id, savedId).then(() =>
+                        setResources((current) => current.filter((item) => item.id !== resource.id))
+                      )
+                    }}
+                    aria-label="Gỡ khỏi bài học"
                   >
                     <Trash size={18} />
                   </button>
@@ -612,8 +619,9 @@ function LessonEditor({
               ))}
             </div>
           )}
-        </div>
-      )}
+        </>
+        )}
+      </div>
     </form>
   )
 }
@@ -686,7 +694,6 @@ function CategoryManager({
     </div>
   )
 }
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
 function ClassManager({
   classes,
   onChanged,
@@ -748,3 +755,6 @@ function ClassManager({
     </div>
   )
 }
+
+void LessonList
+void ClassManager

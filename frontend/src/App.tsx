@@ -17,6 +17,7 @@ import { SolutionEntryPage } from "./pages/SolutionEntryPage"
 import { TeacherSolutionsPage } from "./pages/TeacherSolutionsPage"
 import { TeacherResourcesPage } from "./pages/TeacherResourcesPage"
 import { TeacherSettingsPage } from "./pages/TeacherSettingsPage"
+import { TeacherStudentsPage } from "./pages/TeacherStudentsPage"
 
 const TeacherLearningPage = lazy(() => import("./pages/TeacherLearningPage").then((module) => ({ default: module.TeacherLearningPage })))
 
@@ -36,7 +37,7 @@ export default function App() {
     <Route element={<RequireRole roles={["student"]} />}><Route path="hoc-sinh" element={<DashboardPage />} /></Route>
     <Route element={<RequireRole roles={["teacher"]} />}><Route path="giao-vien" element={<DashboardPage />} /><Route path="giao-vien/hoc-van" element={<Suspense fallback={<div className="page-status">Đang tải góc Học Văn...</div>}><TeacherLearningPage /></Suspense>} /></Route>
     <Route element={<RequireRole roles={["teacher"]} />}><Route path="giao-vien/hop-giai-phap" element={<TeacherSolutionsPage />} /></Route>
-    <Route element={<RequireRole roles={["teacher"]} />}><Route path="giao-vien/hoc-lieu" element={<TeacherResourcesPage />} /><Route path="giao-vien/cau-hinh" element={<TeacherSettingsPage />} /></Route>
+    <Route element={<RequireRole roles={["teacher"]} />}><Route path="giao-vien/hoc-lieu" element={<TeacherResourcesPage />} /><Route path="giao-vien/hoc-sinh" element={<TeacherStudentsPage />} /><Route path="giao-vien/cau-hinh" element={<TeacherSettingsPage />} /></Route>
     <Route path="*" element={<NotFoundPage />} />
   </Route></Routes><Toaster position="top-right" /></>
 }

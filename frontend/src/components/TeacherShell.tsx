@@ -7,11 +7,11 @@ import {
   SignOut,
   X,
   Files,
+  Users,
 } from "@phosphor-icons/react"
 import { useState } from "react"
 import { NavLink, Link } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
-import { SiteFooter } from "./SiteFooter"
 
 const items = [
   ["/giao-vien", "Tổng quan", House],
@@ -19,6 +19,7 @@ const items = [
   ["/giao-vien/hoc-lieu", "Thư viện học liệu", Files],
   ["/giao-vien/hop-giai-phap", "Hộp Giải Pháp", Lightbulb],
   ["/giao-vien/cau-hinh", "Cấu hình hệ thống", Gear],
+  ["/giao-vien/hoc-sinh", "Quản lý học sinh", Users],
 ] as const
 
 export function TeacherShell({ children }: { children: React.ReactNode }) {
@@ -79,7 +80,6 @@ export function TeacherShell({ children }: { children: React.ReactNode }) {
           <List size={22} />
         </button>
         {children}
-        <SiteFooter />
       </main>
     </div>
   )

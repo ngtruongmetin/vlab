@@ -5,7 +5,7 @@ const { pool } = require("../../config/database")
 const { requireLogin, requireRole } = require("../../middleware/auth")
 
 const router = express.Router()
-const categories = new Set(["listen", "perspective", "idea", "featured", "journal"])
+const categories = new Set(["listen", "perspective", "idea", "featured"])
 
 function clean(value, max = 4000) {
   return sanitizeHtml(typeof value === "string" ? value : "", { allowedTags: [], allowedAttributes: {} }).trim().slice(0, max)

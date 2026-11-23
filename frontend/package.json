@@ -11,8 +11,16 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@mantine/core": "^9.8.2",
+    "@mantine/tiptap": "^9.8.2",
     "@phosphor-icons/react": "^2.1.10",
+    "@tiptap/extension-color": "^3.34.0",
+    "@tiptap/extension-highlight": "^3.34.0",
+    "@tiptap/extension-image": "^3.34.0",
     "@tiptap/extension-link": "^3.34.0",
+    "@tiptap/extension-text-align": "^3.34.0",
+    "@tiptap/extension-text-style": "^3.34.0",
+    "@tiptap/extension-underline": "^3.34.0",
     "@tiptap/react": "^3.34.0",
     "@tiptap/starter-kit": "^3.34.0",
     "axios": "^1.11.0",

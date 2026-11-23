@@ -1,23 +1,18 @@
-import { Gear, GraduationCap } from "@phosphor-icons/react"
+import { Gear } from "@phosphor-icons/react"
 import { useEffect, useState, type FormEvent } from "react"
 import toast from "react-hot-toast"
-import { learningApi, type ClassItem } from "../api/learning"
+import { learningApi } from "../api/learning"
 import { TeacherShell } from "../components/TeacherShell"
 import { useAuth } from "../auth/AuthContext"
-import { Selector } from "../components/Selector"
 
 export function TeacherSettingsPage() {
   const { user, refresh } = useAuth()
   const [requiresApproval, setRequiresApproval] = useState(true)
-  const [classes, setClasses] = useState<ClassItem[]>([])
-  const [name, setName] = useState("")
-  const [grade, setGrade] = useState("6")
   const [displayName, setDisplayName] = useState(user?.displayName || "")
   useEffect(() => {
     void learningApi
       .registrationSetting()
       .then((data) => setRequiresApproval(data.requiresApproval))
-    void learningApi.classes().then((data) => setClasses(data.classes))
     void learningApi
       .profile()
       .then((data) => setDisplayName(data.profile.displayName))
@@ -30,17 +25,6 @@ export function TeacherSettingsPage() {
       toast.success("Đã lưu cấu hình.")
     } catch {
       toast.error("Không thể lưu cấu hình.")
-    }
-  }
-  const addClass = async (event: FormEvent) => {
-    event.preventDefault()
-    try {
-      const result = await learningApi.addClass(name, Number(grade))
-      setClasses((current) => [...current, result.class])
-      setName("")
-      toast.success("Đã tạo lớp.")
-    } catch {
-      toast.error("Không thể tạo lớp.")
     }
   }
   const updateProfile = async (event: FormEvent) => {
@@ -93,40 +77,6 @@ export function TeacherSettingsPage() {
               Tài khoản chờ duyệt sẽ không thể đăng nhập.
             </p>
           </section>
-          <form className="settings-card" onSubmit={addClass}>
-            <h2>Lớp học</h2>
-            <label>
-              Tên lớp
-              <input
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                required
-              />
-            </label>
-            <Selector
-              label="Khối"
-              value={grade}
-              onChange={setGrade}
-              options={[6, 7, 8, 9].map((item) => ({
-                value: item,
-                label: "Khối " + item,
-              }))}
-            />
-            <button className="button-primary mt-4">
-              <GraduationCap size={18} />
-              Tạo lớp
-            </button>
-            <div className="settings-list">
-              {classes.map((item) => (
-                <div key={item.id}>
-                  <span>{item.name}</span>
-                  <small>
-                    Khối {item.grade} · {item.student_count || 0} học sinh
-                  </small>
-                </div>
-              ))}
-            </div>
-          </form>
         </div>
       </section>
     </TeacherShell>

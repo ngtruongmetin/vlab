@@ -5,13 +5,12 @@ import {
   NotePencil,
   PaperPlaneTilt,
 } from "@phosphor-icons/react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import toast from "react-hot-toast"
 import { Link, useParams } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
 import {
   learningApi,
-  type Annotation,
   type Lesson,
   type LessonComment,
 } from "../api/learning"
@@ -20,12 +19,10 @@ export function LessonDetailPage() {
   const { slug = "" } = useParams()
   const { user } = useAuth()
   const [lesson, setLesson] = useState<Lesson | null>(null)
-  const [annotations, setAnnotations] = useState<Annotation[]>([])
   const [comments, setComments] = useState<LessonComment[]>([])
   const [commentBody, setCommentBody] = useState("")
   const [replyTo, setReplyTo] = useState<number | null>(null)
   const [error, setError] = useState("")
-  const contentRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     void learningApi
       .lesson(slug)
@@ -33,22 +30,11 @@ export function LessonDetailPage() {
       .catch(() => setError("Không thể tải bài học."))
   }, [slug, user?.id])
   useEffect(() => {
-    if (user)
-      void learningApi
-        .annotations(slug)
-        .then((data) => setAnnotations(data.annotations))
-    else setAnnotations([])
-  }, [slug, user])
-  useEffect(() => {
     void learningApi
       .comments(slug)
       .then((data) => setComments(data.comments))
       .catch(() => setComments([]))
   }, [slug])
-  const highlightedHtml = useMemo(
-    () => (lesson ? highlightHtml(lesson.contentHtml || "", annotations) : ""),
-    [lesson, annotations]
-  )
   const completedObjectives =
     lesson?.objectivesList?.filter((item) => item.completed).length || 0
   const commentRoots = useMemo(
@@ -61,51 +47,6 @@ export function LessonDetailPage() {
         })),
     [comments]
   )
-  const saveHighlight = async (
-    quote: string,
-    prefix: string,
-    suffix: string,
-    startOffset?: number,
-    endOffset?: number
-  ) => {
-    if (!user || !quote) return
-    try {
-      const result = await learningApi.addAnnotation(slug, {
-        quote,
-        prefix,
-        suffix,
-        note: "",
-        color: "yellow",
-        startOffset,
-        endOffset,
-      })
-      setAnnotations((current) => [result.annotation, ...current])
-    } catch {
-      toast.error("Không thể lưu highlight.")
-    }
-  }
-  const captureSelection = () => {
-    const range = window.getSelection()?.getRangeAt(0)
-    const quote = window.getSelection()?.toString().trim() || ""
-    if (!range || !quote || !user) return
-    const source = range.startContainer.textContent || ""
-    const start = Math.max(0, range.startOffset)
-    const end = Math.min(source.length, range.endOffset)
-    const startOffset = contentRef.current
-      ? textOffset(contentRef.current, range.startContainer, range.startOffset)
-      : undefined
-    const endOffset = contentRef.current
-      ? textOffset(contentRef.current, range.endContainer, range.endOffset)
-      : undefined
-    void saveHighlight(
-      quote,
-      source.slice(Math.max(0, start - 48), start),
-      source.slice(end, end + 48),
-      startOffset,
-      endOffset
-    )
-    window.getSelection()?.removeAllRanges()
-  }
   const toggleObjective = async (id: number) => {
     if (!user) return
     setLesson((current) => {
@@ -185,12 +126,7 @@ export function LessonDetailPage() {
               </div>
             </section>
           ) : null}
-          <div
-            ref={contentRef}
-            className="lesson-content reader-content"
-            onMouseUp={captureSelection}
-            dangerouslySetInnerHTML={{ __html: highlightedHtml }}
-          />
+          <div className="lesson-content reader-content" dangerouslySetInnerHTML={{ __html: lesson.contentHtml || "" }} />
           {lesson.resources?.length ? (
             <section className="resource-section">
               <div className="flex items-baseline justify-between gap-4">
@@ -354,109 +290,4 @@ function applyLocalObjectives(lesson: Lesson, accountId?: number) {
   } catch {
     return lesson
   }
-}
-
-function textOffset(root: HTMLElement, target: Node, targetOffset: number) {
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  let total = 0
-  let node: Node | null
-  while ((node = walker.nextNode())) {
-    if (node === target) return total + targetOffset
-    total += node.textContent?.length || 0
-  }
-  return total
-}
-
-function wrapByOffsets(doc: Document, startOffset: number, endOffset: number) {
-  if (endOffset <= startOffset) return false
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
-  const nodes: Array<{ node: Text; start: number; end: number }> = []
-  let cursor = 0
-  let node: Node | null
-  while ((node = walker.nextNode())) {
-    const size = node.textContent?.length || 0
-    nodes.push({ node: node as Text, start: cursor, end: cursor + size })
-    cursor += size
-  }
-  const targets = nodes.filter(
-    (item) => item.end > startOffset && item.start < endOffset
-  )
-  if (!targets.length) return false
-  targets.reverse().forEach((item) => {
-    const value = item.node.nodeValue || ""
-    const from = Math.max(0, startOffset - item.start)
-    const to = Math.min(value.length, endOffset - item.start)
-    const mark = doc.createElement("mark")
-    mark.className = "lesson-highlight yellow"
-    mark.textContent = value.slice(from, to)
-    const fragment = doc.createDocumentFragment()
-    fragment.append(value.slice(0, from), mark, value.slice(to))
-    item.node.parentNode?.replaceChild(fragment, item.node)
-  })
-  return true
-}
-
-function highlightHtml(html: string, annotations: Annotation[]) {
-  if (!annotations.length || typeof DOMParser === "undefined") return html
-  const doc = new DOMParser().parseFromString(html, "text/html")
-  annotations.forEach((annotation) => {
-    if (
-      annotation.start_offset != null &&
-      annotation.end_offset != null &&
-      wrapByOffsets(doc, annotation.start_offset, annotation.end_offset)
-    )
-      return
-    const target = annotation.quote.trim()
-    if (!target) return
-    const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT)
-    const nodes: Text[] = []
-    let node: Node | null
-    while ((node = walker.nextNode())) nodes.push(node as Text)
-    const textNode = nodes.find((item) => {
-      const value = item.nodeValue || ""
-      let offset = value.indexOf(target)
-      while (offset >= 0) {
-        const prefix = value.slice(Math.max(0, offset - 48), offset)
-        const suffix = value.slice(
-          offset + target.length,
-          offset + target.length + 48
-        )
-        if (
-          (!annotation.prefix || prefix.endsWith(annotation.prefix)) &&
-          (!annotation.suffix || suffix.startsWith(annotation.suffix))
-        )
-          return true
-        offset = value.indexOf(target, offset + 1)
-      }
-      return false
-    })
-    if (!textNode) return
-    const value = textNode.nodeValue || ""
-    let start = value.indexOf(target)
-    while (start >= 0) {
-      const prefix = value.slice(Math.max(0, start - 48), start)
-      const suffix = value.slice(
-        start + target.length,
-        start + target.length + 48
-      )
-      if (
-        (!annotation.prefix || prefix.endsWith(annotation.prefix)) &&
-        (!annotation.suffix || suffix.startsWith(annotation.suffix))
-      )
-        break
-      start = value.indexOf(target, start + 1)
-    }
-    if (start < 0) return
-    const mark = doc.createElement("mark")
-    mark.className = "lesson-highlight " + annotation.color
-    mark.textContent = target
-    const fragment = doc.createDocumentFragment()
-    fragment.append(
-      value.slice(0, start),
-      mark,
-      value.slice(start + target.length)
-    )
-    textNode.parentNode?.replaceChild(fragment, textNode)
-  })
-  return doc.body.innerHTML
 }

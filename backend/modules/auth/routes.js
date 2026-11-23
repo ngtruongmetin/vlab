@@ -41,11 +41,12 @@ router.post("/login", async (req, res, next) => {
 
 router.post("/register", async (req, res, next) => {
   try {
-    const { displayName, username, password } = req.body || {}
-    if (![displayName, username, password].every((value) => typeof value === "string" && value.trim())) {
+    const { displayName, username, password, className } = req.body || {}
+    const normalizedClass = typeof className === "string" ? className.trim().toUpperCase() : ""
+    if (![displayName, username, password, normalizedClass].every((value) => typeof value === "string" && value.trim())) {
       return res.status(400).json({ error: "Họ tên, tên đăng nhập và mật khẩu là bắt buộc." })
     }
-    if (!/^[a-zA-Z0-9._-]{3,64}$/.test(username.trim()) || password.length < 8) {
+    if (!/^[a-zA-Z0-9._-]{3,64}$/.test(username.trim()) || password.length < 8 || !/^[6-9][A-Z][A-Z0-9-]{0,18}$/.test(normalizedClass)) {
       return res.status(400).json({ error: "Tên đăng nhập hoặc mật khẩu chưa hợp lệ." })
     }
     const { rows } = await pool.query(
@@ -53,11 +54,14 @@ router.post("/register", async (req, res, next) => {
     )
     const needsApproval = rows[0]?.value !== false
     const passwordHash = await bcrypt.hash(password, 12)
-    await pool.query(
-      `INSERT INTO accounts (username, password_hash, display_name, role, status)
-       VALUES ($1, $2, $3, 'student', $4)`,
-      [username.trim(), passwordHash, displayName.trim(), needsApproval ? "pending" : "approved"]
-    )
+    const client = await pool.connect()
+    try {
+      await client.query("BEGIN")
+      const { rows: classRows } = await client.query("INSERT INTO classes (name, grade) VALUES ($1,$2) ON CONFLICT (name) DO UPDATE SET grade = EXCLUDED.grade RETURNING id", [normalizedClass, Number(normalizedClass[0])])
+      const { rows: accounts } = await client.query("INSERT INTO accounts (username, password_hash, display_name, role, status, requested_class) VALUES ($1,$2,$3,'student',$4,$5) RETURNING id", [username.trim(), passwordHash, displayName.trim(), needsApproval ? "pending" : "approved", normalizedClass])
+      await client.query("INSERT INTO enrollments (student_id, class_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [accounts[0].id, classRows[0].id])
+      await client.query("COMMIT")
+    } catch (error) { await client.query("ROLLBACK"); throw error } finally { client.release() }
     return res.status(201).json({ pending: needsApproval })
   } catch (error) {
     if (error.code === "23505") return res.status(409).json({ error: "Tên đăng nhập đã được sử dụng." })

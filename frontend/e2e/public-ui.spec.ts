@@ -1,27 +1,19 @@
 import { expect, test } from "@playwright/test"
 
-test("public navigation exposes the learning-resource entry point", async ({
-  page,
-}) => {
+test("public navigation exposes learning resources", async ({ page }) => {
   await page.goto("/")
-  await expect(
-    page.getByRole("link", { name: "Học liệu" }).first()
-  ).toBeVisible()
+  await expect(page.getByRole("link", { name: "Học liệu" }).first()).toBeVisible()
 })
 
-test("solution page presents its primary CTA", async ({ page }) => {
+test("solution page presents submission actions", async ({ page }) => {
   await page.goto("/hop-giai-phap")
   await expect(page.getByRole("button", { name: /MỞ HỘP/i })).toBeVisible()
-  await expect(
-    page.getByRole("link", { name: /Khám phá Học Văn/i })
-  ).toBeVisible()
+  await expect(page.getByRole("button", { name: /Gửi giải pháp/i }).last()).toBeVisible()
 })
 
-test("lesson route has a compact reading header", async ({ page }) => {
+test("lesson catalog renders a full search field", async ({ page }) => {
   await page.goto("/hoc-van")
-  const lesson = page.locator("a.lesson-card").first()
-  test.skip(!(await lesson.count()), "No published lesson fixture is available")
-  await lesson.click()
-  await expect(page.locator(".lesson-header")).toBeVisible()
-  await expect(page.locator(".back-link")).toBeVisible()
+  const search = page.getByPlaceholder("Tìm theo tên bài học hoặc mô tả")
+  await expect(search).toBeVisible()
+  await expect(search.locator("..")).toHaveCSS("border-top-style", "solid")
 })
