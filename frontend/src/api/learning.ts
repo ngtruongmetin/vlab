@@ -60,6 +60,8 @@ export const learningApi = {
   archiveCategory: (id: number) => api.post(`/learning/teacher/categories/${id}/archive`),
   classes: async () => (await api.get<{ classes: ClassItem[] }>("/learning/teacher/classes")).data,
   addClass: async (name: string, grade: number) => (await api.post<{ class: ClassItem }>("/learning/teacher/classes", { name, grade })).data,
+  updateClass: async (id: number, name: string, grade: number) => (await api.put<{ class: ClassItem }>(`/learning/teacher/classes/${id}`, { name, grade })).data,
+  deleteClass: (id: number) => api.delete(`/learning/teacher/classes/${id}`),
   accounts: async (params: { status?: string; q?: string } = {}) => (await api.get<{ accounts: StudentAccount[] }>("/learning/teacher/accounts", { params })).data,
   decideAccount: (id: number, status: "approved" | "rejected") => api.post(`/learning/teacher/accounts/${id}/decision`, { status }),
   createStudent: async (payload: StudentPayload) => (await api.post<{ account: StudentAccount }>("/learning/teacher/students", payload)).data,

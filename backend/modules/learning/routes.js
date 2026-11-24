@@ -836,13 +836,57 @@ router.get("/teacher/classes", async (_req, res, next) => {
   } catch (error) { next(error) }
 })
 
+function classInput(body) {
+  const name = typeof body?.name === "string" ? body.name.trim() : ""
+  const grade = Number(body?.grade)
+  if (!name || name.length > 100 || !Number.isInteger(grade) || grade < 6 || grade > 9) return null
+  return { name, grade }
+}
+
 router.post("/teacher/classes", async (req, res, next) => {
   try {
-    const { name, grade } = req.body || {}
-    if (!String(name || "").trim() || ![6, 7, 8, 9].includes(Number(grade))) return res.status(400).json({ error: "Tên lớp và khối 6 đến 9 là bắt buộc." })
-    const { rows } = await pool.query("INSERT INTO classes (name, grade, created_by) VALUES ($1,$2,$3) RETURNING *", [name.trim(), grade, req.session.user.id])
+    const input = classInput(req.body)
+    if (!input) return res.status(400).json({ error: "Cần tên lớp tối đa 100 ký tự và khối từ 6 đến 9." })
+    const { rows } = await pool.query("INSERT INTO classes (name, grade, created_by) VALUES ($1,$2,$3) RETURNING *", [input.name, input.grade, req.session.user.id])
     res.status(201).json({ class: rows[0] })
   } catch (error) { if (error.code === "23505") return res.status(409).json({ error: "Tên lớp đã tồn tại." }); next(error) }
+})
+
+router.put("/teacher/classes/:id", async (req, res, next) => {
+  try {
+    const input = classInput(req.body)
+    const classId = Number(req.params.id)
+    if (!input || !Number.isSafeInteger(classId) || classId < 1) return res.status(400).json({ error: "Thông tin lớp không hợp lệ." })
+    const { rows } = await pool.query(
+      `UPDATE classes c SET name = $1, grade = $2, updated_at = NOW()
+       WHERE c.id = $3 AND (c.grade = $2 OR (
+         NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.class_id = c.id)
+         AND NOT EXISTS (SELECT 1 FROM lesson_class_scopes s WHERE s.class_id = c.id)
+         AND NOT EXISTS (SELECT 1 FROM solution_topic_classes s WHERE s.class_id = c.id)
+       )) RETURNING c.*`,
+      [input.name, input.grade, classId]
+    )
+    if (rows[0]) return res.json({ class: rows[0] })
+    const { rowCount } = await pool.query("SELECT 1 FROM classes WHERE id = $1", [classId])
+    return res.status(rowCount ? 409 : 404).json({ error: rowCount ? "Không thể đổi khối của lớp đang có học sinh hoặc đang giới hạn nội dung." : "Không tìm thấy lớp." })
+  } catch (error) { if (error.code === "23505") return res.status(409).json({ error: "Tên lớp đã tồn tại." }); next(error) }
+})
+
+router.delete("/teacher/classes/:id", async (req, res, next) => {
+  try {
+    const classId = Number(req.params.id)
+    if (!Number.isSafeInteger(classId) || classId < 1) return res.status(400).json({ error: "Lớp không hợp lệ." })
+    const { rowCount } = await pool.query(
+      `DELETE FROM classes c WHERE c.id = $1
+       AND NOT EXISTS (SELECT 1 FROM enrollments e WHERE e.class_id = c.id)
+       AND NOT EXISTS (SELECT 1 FROM lesson_class_scopes s WHERE s.class_id = c.id)
+       AND NOT EXISTS (SELECT 1 FROM solution_topic_classes s WHERE s.class_id = c.id)`,
+      [classId]
+    )
+    if (rowCount) return res.status(204).end()
+    const existing = await pool.query("SELECT 1 FROM classes WHERE id = $1", [classId])
+    return res.status(existing.rowCount ? 409 : 404).json({ error: existing.rowCount ? "Chỉ có thể xóa lớp trống và không được dùng để giới hạn nội dung." : "Không tìm thấy lớp." })
+  } catch (error) { next(error) }
 })
 
 router.get("/teacher/accounts", async (req, res, next) => {
