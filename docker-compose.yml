@@ -24,8 +24,8 @@ services:
       PORT: 58742
       SESSION_SECRET: ${SESSION_SECRET:-development-only-secret-change-me}
       SESSION_COOKIE_SECURE: "false"
-      SEED_TEACHER_USERNAME: ${SEED_TEACHER_USERNAME:-teacher}
-      SEED_TEACHER_PASSWORD: ${SEED_TEACHER_PASSWORD:-teacher123}
+      SEED_TEACHER_USERNAME: ${SEED_TEACHER_USERNAME:-admin}
+      SEED_TEACHER_PASSWORD: ${SEED_TEACHER_PASSWORD:-admin123}
       SEED_TEACHER_NAME: ${SEED_TEACHER_NAME:-Giáo viên VLab}
     volumes:
       - ./backend:/app

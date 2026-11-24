@@ -15,8 +15,8 @@ docker compose up --build -d
 - Frontend: `http://localhost:58741`
 - Backend API: `http://localhost:58742/api`
 - PostgreSQL chạy trong Compose.
-- Teacher seed mặc định khi chạy Compose: `teacher` / `teacher123`.
-  Đây chỉ là credential local; thay bằng `.env` khi dùng thật.
+- Seed mặc định khi chạy Compose/cài mới: `admin` / `admin123` (role `teacher`).
+  Đổi mật khẩu sau lần đăng nhập đầu tiên; database đã có tài khoản không bị đổi seed.
 
 Lệnh kiểm tra:
 

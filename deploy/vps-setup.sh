@@ -68,15 +68,13 @@ if [[ -n "$local_domain" && ! "$local_domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61
   fail "Domain không hợp lệ. Nhập hostname như vlab.example.com, không nhập scheme hoặc đường dẫn."
 fi
 
-teacher_username="$(prompt_default 'Tên đăng nhập giáo viên đầu tiên' 'teacher')"
-[[ "$teacher_username" =~ ^[a-zA-Z0-9._-]{3,64}$ ]] || fail "Tên đăng nhập cần 3-64 ký tự: chữ, số, dấu chấm, gạch dưới hoặc gạch ngang."
-
 teacher_name="$(prompt_default 'Tên hiển thị giáo viên' 'Giáo viên VLab')"
 [[ -n "$teacher_name" && "$teacher_name" != *$'\n'* && "$teacher_name" != *$'\r'* ]] || fail "Tên hiển thị không hợp lệ."
 
 postgres_password="$(openssl rand -hex 32)"
 session_secret="$(openssl rand -hex 48)"
-teacher_password="$(openssl rand -hex 16)"
+teacher_username=admin
+teacher_password=admin123
 secure_cookie=false
 domain_address=':80'
 https_port=443
@@ -145,8 +143,8 @@ if [[ "$ready" != true ]]; then
 fi
 
 printf '\nVLab đã khởi chạy: %s\n' "$app_url"
-printf 'Giáo viên: %s\nMật khẩu ban đầu: %s\n' "$teacher_username" "$teacher_password"
-printf 'Hãy lưu mật khẩu này; script không hiển thị lại ở lần chạy sau.\n'
+printf 'Tài khoản seed: %s / %s\n' "$teacher_username" "$teacher_password"
+printf 'Hãy đổi mật khẩu ngay sau lần đăng nhập đầu tiên.\n'
 if [[ -z "$local_domain" ]]; then
   printf 'HTTP không mã hóa. Không dùng đăng nhập thật qua mạng công cộng nếu chưa cấu hình domain/HTTPS.\n'
 else

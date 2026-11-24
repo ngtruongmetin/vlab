@@ -85,6 +85,37 @@ router.get("/me", (req, res) => {
   return res.json({ user: req.session.user })
 })
 
+router.post("/change-password", requireLogin, async (req, res, next) => {
+  try {
+    const currentPassword = req.body?.currentPassword
+    const newPassword = req.body?.newPassword
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string") {
+      return res.status(400).json({ error: "Cần nhập mật khẩu hiện tại và mật khẩu mới." })
+    }
+    const newPasswordBytes = Buffer.byteLength(newPassword, "utf8")
+    if (newPassword.length < 8 || newPasswordBytes > 72) {
+      return res.status(400).json({ error: "Mật khẩu mới cần ít nhất 8 ký tự và không vượt quá 72 byte UTF-8." })
+    }
+
+    const { rows } = await pool.query(
+      "SELECT password_hash FROM accounts WHERE id = $1 AND is_active = TRUE",
+      [req.session.user.id]
+    )
+    if (!rows[0] || !(await bcrypt.compare(currentPassword, rows[0].password_hash))) {
+      return res.status(401).json({ error: "Mật khẩu hiện tại không chính xác." })
+    }
+
+    const passwordHash = await bcrypt.hash(newPassword, 12)
+    await pool.query(
+      "UPDATE accounts SET password_hash = $1, updated_at = NOW() WHERE id = $2",
+      [passwordHash, req.session.user.id]
+    )
+    return res.json({ message: "Đã đổi mật khẩu." })
+  } catch (error) {
+    return next(error)
+  }
+})
+
 router.get("/profile", requireLogin, requireRole(["teacher"]), async (req, res, next) => {
   try { const { rows } = await pool.query("SELECT id, username, display_name, role FROM accounts WHERE id = $1", [req.session.user.id]); if (!rows[0]) return res.status(404).json({ error: "Không tìm thấy tài khoản." }); res.json({ profile: publicUser(rows[0]) }) } catch (error) { next(error) }
 })

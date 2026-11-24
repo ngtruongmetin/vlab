@@ -193,6 +193,14 @@
   .management-grid { @apply mt-6 grid gap-5 lg:grid-cols-2; } .compact-row { @apply flex items-center justify-between gap-4 border-b border-ink/10 py-3 last:border-b-0; } .compact-row span { @apply grid gap-1; } .compact-row small { @apply text-sm text-ink/55; }
   .settings-module-card { @apply lg:col-span-2; }
   .settings-module-card .switch-row { @apply mt-3 max-w-3xl; }
+  .change-password-form { @apply mt-10 grid gap-5 border-t-2 border-ink py-7; }
+  .change-password-heading { @apply flex items-start gap-3; }
+  .change-password-icon { @apply grid size-10 shrink-0 place-items-center bg-[#e7eee8] text-moss; border-radius: 5px; }
+  .change-password-heading h2 { @apply font-serif text-2xl font-semibold; }
+  .change-password-heading p { @apply mt-1 text-sm leading-6 text-ink/60; }
+  .change-password-fields { @apply grid gap-4 md:grid-cols-3; }
+  .change-password-fields label { @apply mt-0; }
+  .change-password-error { @apply mt-1 block text-xs font-medium text-terracotta; }
   .student-manager { @apply mt-6 grid gap-5 lg:grid-cols-3; } .student-manager .teacher-panel { @apply h-fit; }
   .student-toolbar { @apply mt-6 grid gap-4 md:grid-cols-2; } .student-toolbar .selector-label { @apply mt-0; } .student-toolbar .search-field { @apply self-auto; } .student-pending { @apply mt-6 grid gap-3 border-l-4 border-amber-400 bg-amber-50 p-5; border-radius: 4px; } .student-pending > div { @apply flex flex-wrap items-center justify-between gap-3 border-t border-amber-900/10 pt-3; } .student-pending small { @apply text-ink/55; } .student-pending > div > div { @apply flex gap-2; } .student-list { @apply mt-6; } .student-list article { @apply flex flex-wrap items-center justify-between gap-4 border-b border-ink/10 py-5 last:border-b-0; } .student-list h3 { @apply mt-3 font-serif text-xl font-semibold; } .student-list p { @apply mt-1 text-sm text-ink/65; }
   .hero-paper { background-color: #e7e4d8; background-image: linear-gradient(rgba(23,42,37,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(23,42,37,.045) 1px, transparent 1px); background-size: 22px 22px; }

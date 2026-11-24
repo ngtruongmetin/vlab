@@ -9,6 +9,7 @@ import { TeacherShell } from "../components/TeacherShell"
 import { readLearningHistory, type LearningVisit } from "../utils/learningHistory"
 import { useFeatureFlags } from "../features/useFeatureFlags"
 import type { LearningModuleFeatures } from "../api/learning"
+import { ChangePasswordForm } from "../components/ChangePasswordForm"
 
 type TeacherFeature = { title: string; description: string; path?: string; icon: typeof BookOpenText; active: boolean; feature?: keyof LearningModuleFeatures }
 
@@ -28,7 +29,7 @@ export function DashboardPage() {
   const isTeacher = user?.role === "teacher"
   if (!isTeacher) return <StudentDashboard accountId={user?.id || ""} displayName={user?.displayName || "em"} />
   const visibleTeacherFeatures = teacherFeatures.filter((feature) => !feature.feature || (!featuresLoading && features[feature.feature]))
-  return <TeacherShell><section className="mx-auto max-w-7xl px-4 py-14 lg:px-8"><div className="teacher-heading"><div><p className="eyebrow">Góc giáo viên</p><h1>Chào {user?.displayName}</h1><p>Chọn một không gian để bắt đầu quản lý nội dung và hoạt động học tập.</p></div></div><div className="teacher-dashboard-grid">{visibleTeacherFeatures.map((feature) => <FeatureCard key={feature.title} {...feature} />)}</div></section></TeacherShell>
+  return <TeacherShell><section className="mx-auto max-w-7xl px-4 py-14 lg:px-8"><div className="teacher-heading"><div><p className="eyebrow">Góc giáo viên</p><h1>Chào {user?.displayName}</h1><p>Chọn một không gian để bắt đầu quản lý nội dung và hoạt động học tập.</p></div></div><div className="teacher-dashboard-grid">{visibleTeacherFeatures.map((feature) => <FeatureCard key={feature.title} {...feature} />)}</div><ChangePasswordForm /></section></TeacherShell>
 }
 
 function StudentDashboard({ accountId, displayName }: { accountId: number | string; displayName: string }) {
@@ -61,6 +62,7 @@ function StudentDashboard({ accountId, displayName }: { accountId: number | stri
       <aside className="student-explore"><p className="eyebrow">Khám phá</p><h2>Em muốn làm gì tiếp?</h2><Link to="/hoc-van"><BookOpenText size={20} /><span><strong>Học Văn</strong><small>Bài học và mục tiêu</small></span><ArrowRight size={18} /></Link><Link to="/hoc-lieu"><Files size={20} /><span><strong>Học liệu</strong><small>Tài liệu đọc và tham khảo</small></span><ArrowRight size={18} /></Link><Link to="/hop-giai-phap"><Lightbulb size={20} /><span><strong>Hộp Giải Pháp</strong><small>Đọc và gửi ý tưởng</small></span><ArrowRight size={18} /></Link></aside>
     </div>
     {entryError ? <section className="student-contributions"><h2>Lịch sử đóng góp</h2><p>Không tải được bài đã gửi.</p><button className="button-secondary mt-4" onClick={() => void loadEntries()}>Thử lại</button></section> : loadingEntries ? <section className="student-contributions"><h2>Lịch sử đóng góp</h2><div className="student-loading-line" /></section> : <MyEntries entries={entries} onRefresh={() => void loadEntries()} />}
+    <ChangePasswordForm />
   </section>
 }
 

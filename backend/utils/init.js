@@ -11,7 +11,8 @@ async function initializeDatabase() {
   const passwordHash = await bcrypt.hash(env.seedTeacher.password, 12)
   await pool.query(
     `INSERT INTO accounts (username, password_hash, display_name, role)
-     VALUES ($1, $2, $3, 'teacher')
+     SELECT $1, $2, $3, 'teacher'
+     WHERE NOT EXISTS (SELECT 1 FROM accounts)
      ON CONFLICT (username) DO NOTHING`,
     [env.seedTeacher.username, passwordHash, env.seedTeacher.displayName]
   )
