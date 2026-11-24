@@ -22,6 +22,12 @@ async function initializeDatabase() {
      ON CONFLICT (key) DO NOTHING`
   )
 
+  await pool.query(
+    `INSERT INTO system_settings (key, value)
+     VALUES ('learning_modules_enabled', '{"writingWorkshop":true,"playground":true,"knowledgeMaps":true}'::jsonb)
+     ON CONFLICT (key) DO NOTHING`
+  )
+
   const groups = [
     "Đọc hiểu văn bản",
     "Tiếng Việt",

@@ -8,14 +8,17 @@ import {
   X,
   Files,
   Users,
+  TreeStructure,
 } from "@phosphor-icons/react"
 import { useState } from "react"
 import { NavLink, Link } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
+import { useFeatureFlags } from "../features/useFeatureFlags"
 
 const items = [
   ["/giao-vien", "Tổng quan", House],
   ["/giao-vien/hoc-van", "Học Văn", BookOpenText],
+  ["/giao-vien/so-do-tri-thuc", "Sơ đồ tri thức", TreeStructure],
   ["/giao-vien/hoc-lieu", "Thư viện học liệu", Files],
   ["/giao-vien/hop-giai-phap", "Hộp Giải Pháp", Lightbulb],
   ["/giao-vien/cau-hinh", "Cấu hình hệ thống", Gear],
@@ -25,6 +28,8 @@ const items = [
 export function TeacherShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false)
   const { user, logout } = useAuth()
+  const { features, loading: featuresLoading } = useFeatureFlags()
+  const visibleItems = items.filter(([to]) => to !== "/giao-vien/so-do-tri-thuc" || (!featuresLoading && features.knowledgeMaps))
   return (
     <div className="teacher-shell">
       <aside className={"teacher-sidebar " + (open ? "open" : "")}>
@@ -41,7 +46,7 @@ export function TeacherShell({ children }: { children: React.ReactNode }) {
           </button>
         </div>
         <nav>
-          {items.map(([to, label, Icon]) => (
+          {visibleItems.map(([to, label, Icon]) => (
             <NavLink
               end={to === "/giao-vien"}
               onClick={() => setOpen(false)}

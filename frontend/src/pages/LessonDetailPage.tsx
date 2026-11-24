@@ -4,6 +4,7 @@ import {
   LinkSimple,
   NotePencil,
   PaperPlaneTilt,
+  TreeStructure,
 } from "@phosphor-icons/react"
 import { useEffect, useMemo, useState } from "react"
 import toast from "react-hot-toast"
@@ -15,10 +16,12 @@ import {
   type LessonComment,
 } from "../api/learning"
 import { recordLearningVisit } from "../utils/learningHistory"
+import { useFeatureFlags } from "../features/useFeatureFlags"
 
 export function LessonDetailPage() {
   const { slug = "" } = useParams()
   const { user } = useAuth()
+  const { features, loading: featuresLoading } = useFeatureFlags()
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [comments, setComments] = useState<LessonComment[]>([])
   const [commentBody, setCommentBody] = useState("")
@@ -100,6 +103,11 @@ export function LessonDetailPage() {
         {lesson.summary && <p>{lesson.summary}</p>}
         <small>Cập nhật bởi {lesson.author}</small>
       </header>
+      {!featuresLoading && features.knowledgeMaps && <div className="mt-6">
+        <Link className="button-secondary" to={`/so-do-tri-thuc/${lesson.slug}`}>
+          <TreeStructure size={18} /> Mở sơ đồ tri thức
+        </Link>
+      </div>}
       <div className="mt-6 grid gap-10">
         <main>
           {lesson.objectivesList?.length ? (

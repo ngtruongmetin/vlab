@@ -11,7 +11,23 @@ const bcrypt = require("bcrypt")
 
 const router = express.Router()
 const uploadsDir = path.join(__dirname, "../../assets/learning")
+const defaultModuleFeatures = { writingWorkshop: true, playground: true, knowledgeMaps: true }
+const moduleFeatureKeys = new Set(Object.keys(defaultModuleFeatures))
 fs.mkdirSync(uploadsDir, { recursive: true })
+
+async function getModuleFeatures() {
+  const { rows } = await pool.query("SELECT value FROM system_settings WHERE key = 'learning_modules_enabled'")
+  const stored = rows[0]?.value
+  return Object.fromEntries(Object.entries(defaultModuleFeatures).map(([key, fallback]) => [
+    key,
+    typeof stored?.[key] === "boolean" ? stored[key] : fallback,
+  ]))
+}
+
+async function moduleFeatureEnabled(key) {
+  const features = await getModuleFeatures()
+  return features[key] === true
+}
 
 const allowedMimeTypes = new Set([
   "application/pdf",
@@ -86,10 +102,122 @@ function cleanText(value, maxLength = 2000) {
   return sanitizeHtml(typeof value === "string" ? value : "", { allowedTags: [], allowedAttributes: {} }).trim().slice(0, maxLength)
 }
 
+function decodeHtmlText(value) {
+  return value
+    .replace(/&nbsp;|&#160;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_match, code) => String.fromCodePoint(Number(code)))
+    .replace(/&#x([\da-f]+);/gi, (_match, code) => String.fromCodePoint(parseInt(code, 16)))
+}
+
+function generateKnowledgeMap(lesson) {
+  const nodes = [{ id: "lesson", label: lesson.title, kind: "lesson", parentId: null, x: 40, y: 40 }]
+  const edges = []
+  const objectives = String(lesson.objectives || "").split(/\n+/).map((item) => item.trim().slice(0, 200)).filter(Boolean).slice(0, 100)
+  const objectiveNodes = objectives.map((label, index) => ({
+    id: `objective-${index + 1}`, label, kind: "objective", parentId: "lesson", x: 380, y: 30 + index * 120,
+  }))
+  nodes.push(...objectiveNodes)
+
+  const sections = []
+  let currentHeading = null
+  const headingPattern = /<(h2|h3)\b[^>]*>([\s\S]*?)<\/\1>/gi
+  let match
+  while ((match = headingPattern.exec(lesson.content_html || ""))) {
+    if (objectives.length + sections.length >= 199) break
+    const label = decodeHtmlText(match[2].replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim().slice(0, 200)
+    if (!label) continue
+    const level = match[1].toLowerCase()
+    const item = { label, level, parentId: level === "h3" && currentHeading ? currentHeading : "lesson" }
+    sections.push(item)
+    if (level === "h2") currentHeading = `section-${sections.length}`
+  }
+
+  for (const [index, section] of sections.entries()) {
+    const id = `section-${index + 1}`
+    const parentId = section.parentId === "lesson" ? "lesson" : section.parentId
+    const depth = parentId === "lesson" ? 1 : 2
+    nodes.push({ id, label: section.label, kind: "section", parentId, x: depth === 1 ? 380 : 720, y: 30 + (objectives.length + index) * 120 })
+  }
+  for (const node of nodes.slice(1)) edges.push({ id: `edge-${node.id}`, source: node.parentId, target: node.id })
+  return { nodes, edges }
+}
+
+async function ensureKnowledgeMap(lesson) {
+  const map = generateKnowledgeMap(lesson)
+  await pool.query(
+    `INSERT INTO lesson_knowledge_maps (lesson_id, nodes, edges)
+     VALUES ($1, $2::jsonb, $3::jsonb) ON CONFLICT (lesson_id) DO NOTHING`,
+    [lesson.id, JSON.stringify(map.nodes), JSON.stringify(map.edges)]
+  )
+}
+
+async function ensureMissingKnowledgeMaps({ publishedOnly = false } = {}) {
+  const statusFilter = publishedOnly ? "AND l.status = 'published'" : "AND l.status <> 'archived'"
+  const { rows } = await pool.query(
+    `SELECT l.* FROM lessons l LEFT JOIN lesson_knowledge_maps m ON m.lesson_id = l.id
+     WHERE m.lesson_id IS NULL ${statusFilter} ORDER BY l.updated_at DESC LIMIT 500`
+  )
+  for (const lesson of rows) await ensureKnowledgeMap(lesson)
+}
+
+function validateKnowledgeMap(payload) {
+  const nodes = payload?.nodes
+  const edges = payload?.edges
+  if (!Array.isArray(nodes) || !Array.isArray(edges) || nodes.length < 1 || nodes.length > 200 || edges.length > 400) {
+    throw new Error("Sơ đồ không hợp lệ hoặc vượt quá giới hạn.")
+  }
+  const ids = new Set()
+  const normalizedNodes = nodes.map((item) => {
+    const id = String(item?.id || "")
+    const label = cleanText(item?.label, 200)
+    const parentId = item?.parentId == null ? null : String(item.parentId)
+    if (!id || id.length > 80 || ids.has(id) || !label) throw new Error("Nút sơ đồ không hợp lệ.")
+    ids.add(id)
+    return { id, label, kind: ["lesson", "objective", "section", "custom"].includes(item?.kind) ? item.kind : "custom", parentId, x: Math.max(0, Math.min(5000, Number(item?.x) || 0)), y: Math.max(0, Math.min(5000, Number(item?.y) || 0)) }
+  })
+  const nodeIds = new Set(normalizedNodes.map((item) => item.id))
+  const roots = normalizedNodes.filter((item) => item.parentId === null)
+  if (roots.length !== 1 || roots[0].id !== "lesson") throw new Error("Sơ đồ cần có một nút gốc là bài học.")
+  const edgeKeys = new Set()
+  const normalizedEdges = edges.map((item, index) => {
+    const source = String(item?.source || "")
+    const target = String(item?.target || "")
+    const key = `${source}:${target}`
+    if (!nodeIds.has(source) || !nodeIds.has(target) || source === target || edgeKeys.has(key)) throw new Error("Liên kết sơ đồ không hợp lệ.")
+    edgeKeys.add(key)
+    return { id: `edge-${index + 1}`, source, target }
+  })
+  const parents = new Map(normalizedNodes.map((item) => [item.id, item.parentId]))
+  for (const node of normalizedNodes) {
+    if (node.parentId && !nodeIds.has(node.parentId)) throw new Error("Nút cha không tồn tại.")
+    let parent = node.parentId
+    const visited = new Set([node.id])
+    while (parent) {
+      if (visited.has(parent)) throw new Error("Sơ đồ không thể có chu trình phân cấp.")
+      visited.add(parent)
+      parent = parents.get(parent) || null
+    }
+  }
+  for (const node of normalizedNodes) {
+    if (node.parentId && !normalizedEdges.some((edge) => edge.source === node.parentId && edge.target === node.id)) throw new Error("Thiếu liên kết phân cấp của nút.")
+  }
+  if (normalizedEdges.length !== normalizedNodes.length - 1 || normalizedEdges.some((edge) => parents.get(edge.target) !== edge.source)) throw new Error("Liên kết sơ đồ phải khớp với quan hệ phân cấp.")
+  return { nodes: normalizedNodes, edges: normalizedEdges }
+}
+
 async function accessibleLesson(req, slug) {
   const lesson = await fetchLesson("l.slug = $1", slug)
-  if (!lesson || !(await userCanAccessLesson(req.session.user, lesson))) return null
+  if (!lesson || !(await userCanAccessLesson(learnerViewUser(req.session.user), lesson))) return null
   return lesson
+}
+
+function learnerViewUser(user) {
+  return user?.role === "teacher" ? { ...user, role: "student" } : user
 }
 
 async function userCanAccessLesson(user, lesson) {
@@ -151,12 +279,16 @@ async function saveLesson(client, payload, user, id) {
   const objectiveItems = (Array.isArray(payload.objectives) ? payload.objectives : String(payload.objectives || "").split(/\n+/))
     .map((item) => cleanText(item, 500)).filter(Boolean)
   const objectiveText = objectiveItems.join("\n")
+  const contentHtml = cleanHtml(payload.contentHtml)
+  const previous = id
+    ? (await client.query("SELECT title, objectives, content_html FROM lessons WHERE id = $1", [id])).rows[0]
+    : null
   const values = [
     slug,
     title,
     typeof payload.summary === "string" ? payload.summary.trim() : "",
     objectiveText,
-    cleanHtml(payload.contentHtml),
+    contentHtml,
     grade,
     payload.groupId || null,
     payload.topicId || null,
@@ -189,6 +321,16 @@ async function saveLesson(client, payload, user, id) {
   for (const [sortOrder, body] of objectiveItems.entries()) {
     await client.query("INSERT INTO lesson_objectives (lesson_id, body, sort_order) VALUES ($1,$2,$3)", [lesson.id, body, sortOrder])
   }
+  if (!previous || previous.title !== lesson.title || previous.objectives !== lesson.objectives || previous.content_html !== lesson.content_html) {
+    const map = generateKnowledgeMap(lesson)
+    await client.query(
+      `INSERT INTO lesson_knowledge_maps (lesson_id, nodes, edges, updated_by)
+       VALUES ($1, $2::jsonb, $3::jsonb, $4)
+       ON CONFLICT (lesson_id) DO UPDATE SET nodes = EXCLUDED.nodes, edges = EXCLUDED.edges,
+         generated_at = NOW(), updated_at = NOW(), updated_by = EXCLUDED.updated_by`,
+      [lesson.id, JSON.stringify(map.nodes), JSON.stringify(map.edges), user.id]
+    )
+  }
   return lesson
 }
 
@@ -197,6 +339,10 @@ router.get("/catalog", async (_req, res, next) => {
     const { rows } = await pool.query("SELECT id, kind, name FROM learning_categories ORDER BY kind, name")
     res.json({ categories: rows })
   } catch (error) { next(error) }
+})
+
+router.get("/features", async (_req, res, next) => {
+  try { res.json({ features: await getModuleFeatures() }) } catch (error) { next(error) }
 })
 
 router.get("/lessons", async (req, res, next) => {
@@ -215,7 +361,7 @@ router.get("/lessons", async (req, res, next) => {
        ${where} ORDER BY l.published_at DESC NULLS LAST, l.updated_at DESC LIMIT 100`, params
     )
     const visible = []
-    for (const row of rows) if (await userCanAccessLesson(req.session.user, row)) visible.push(lessonDto(row))
+    for (const row of rows) if (await userCanAccessLesson(learnerViewUser(req.session.user), row)) visible.push(lessonDto(row))
     res.json({ lessons: visible })
   } catch (error) { next(error) }
 })
@@ -223,7 +369,7 @@ router.get("/lessons", async (req, res, next) => {
 router.get("/lessons/:slug", async (req, res, next) => {
   try {
     const lesson = await fetchLesson("l.slug = $1", req.params.slug)
-    if (!lesson || !(await userCanAccessLesson(req.session.user, lesson))) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    if (!lesson || !(await userCanAccessLesson(learnerViewUser(req.session.user), lesson))) return res.status(404).json({ error: "Không tìm thấy bài học." })
     const { rows: resources } = await pool.query(
       "SELECT DISTINCT r.id, r.title, r.description, r.kind, r.original_filename, r.external_url, r.created_at FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = $1 OR rl.lesson_id = $1) AND r.archived_at IS NULL ORDER BY r.created_at",
       [lesson.id]
@@ -234,6 +380,41 @@ router.get("/lessons/:slug", async (req, res, next) => {
       : []
     const { rows: scopeRows } = await pool.query("SELECT class_id FROM lesson_class_scopes WHERE lesson_id = $1", [lesson.id])
     res.json({ lesson: { ...lessonDto(lesson, true), classIds: scopeRows.map((row) => row.class_id), resources, objectivesList: objectives.map((item) => ({ ...item, completed: completedObjectiveIds.includes(item.id) })) } })
+  } catch (error) { next(error) }
+})
+
+router.get("/knowledge-maps", async (req, res, next) => {
+  try {
+    if (!(await moduleFeatureEnabled("knowledgeMaps"))) return res.status(404).json({ error: "Phân hệ đang tắt." })
+    await ensureMissingKnowledgeMaps({ publishedOnly: true })
+    const { rows } = await pool.query(
+      `SELECT l.id, l.slug, l.title, l.summary, l.grade, l.status, l.visibility, l.updated_at,
+        g.name AS group_name, m.updated_at AS map_updated_at
+       FROM lessons l JOIN lesson_knowledge_maps m ON m.lesson_id = l.id
+       LEFT JOIN learning_categories g ON g.id = l.group_id
+       ORDER BY l.updated_at DESC LIMIT 200`
+    )
+    const visible = []
+    for (const row of rows) if (await userCanAccessLesson(learnerViewUser(req.session.user), row)) visible.push({
+      id: row.id, slug: row.slug, title: row.title, summary: row.summary, grade: row.grade,
+      group: row.group_name, updatedAt: row.map_updated_at,
+    })
+    res.json({ lessons: visible })
+  } catch (error) { next(error) }
+})
+
+router.get("/lessons/:slug/knowledge-map", async (req, res, next) => {
+  try {
+    if (!(await moduleFeatureEnabled("knowledgeMaps"))) return res.status(404).json({ error: "Phân hệ đang tắt." })
+    const lesson = await accessibleLesson(req, req.params.slug)
+    if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    await ensureKnowledgeMap(lesson)
+    const { rows } = await pool.query(
+      "SELECT nodes, edges, generated_at, updated_at FROM lesson_knowledge_maps WHERE lesson_id = $1",
+      [lesson.id]
+    )
+    if (!rows[0]) return res.status(404).json({ error: "Bài học chưa có sơ đồ tri thức." })
+    res.json({ map: rows[0], lesson: { id: lesson.id, slug: lesson.slug, title: lesson.title } })
   } catch (error) { next(error) }
 })
 
@@ -255,7 +436,7 @@ router.get("/resources", async (req, res, next) => {
        ${where} AND r.archived_at IS NULL ORDER BY r.created_at DESC LIMIT 100`, params
     )
     const visible = []
-    for (const row of rows) if (await userCanAccessLesson(req.session.user, row)) visible.push({
+    for (const row of rows) if (await userCanAccessLesson(learnerViewUser(req.session.user), row)) visible.push({
       id: row.id, title: row.title, description: row.description, kind: row.kind, original_filename: row.original_filename,
       external_url: row.external_url, created_at: row.created_at, lesson: { id: row.lesson_id, slug: row.lesson_slug, title: row.lesson_title, grade: row.grade, group: row.group_name },
     })
@@ -405,13 +586,62 @@ router.get("/resources/:id/download", async (req, res, next) => {
       [req.params.id]
     )
     let resource = null
-    for (const candidate of rows) if (candidate.kind === "file" && await userCanAccessLesson(req.session.user, candidate)) { resource = candidate; break }
-    if (!resource || resource.kind !== "file" || !(await userCanAccessLesson(req.session.user, resource))) return res.status(404).json({ error: "Không tìm thấy học liệu." })
+    for (const candidate of rows) if (candidate.kind === "file" && await userCanAccessLesson(learnerViewUser(req.session.user), candidate)) { resource = candidate; break }
+    if (!resource || resource.kind !== "file" || !(await userCanAccessLesson(learnerViewUser(req.session.user), resource))) return res.status(404).json({ error: "Không tìm thấy học liệu." })
     return res.download(path.join(uploadsDir, resource.storage_filename), resource.original_filename)
   } catch (error) { return next(error) }
 })
 
 router.use("/teacher", requireRole(["teacher"]))
+
+router.get("/teacher/knowledge-maps", async (_req, res, next) => {
+  try {
+    if (!(await moduleFeatureEnabled("knowledgeMaps"))) return res.status(404).json({ error: "Phân hệ đang tắt." })
+    await ensureMissingKnowledgeMaps()
+    const { rows } = await pool.query(
+      `SELECT l.id, l.slug, l.title, l.summary, l.grade, l.status,
+        (m.lesson_id IS NOT NULL) AS has_map
+       FROM lessons l LEFT JOIN lesson_knowledge_maps m ON m.lesson_id = l.id
+       WHERE l.status <> 'archived' ORDER BY l.updated_at DESC`
+    )
+    res.json({ lessons: rows })
+  } catch (error) { next(error) }
+})
+
+router.get("/teacher/lessons/:slug/knowledge-map", async (req, res, next) => {
+  try {
+    if (!(await moduleFeatureEnabled("knowledgeMaps"))) return res.status(404).json({ error: "Phân hệ đang tắt." })
+    const lesson = await fetchLesson("l.slug = $1", req.params.slug)
+    if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    await ensureKnowledgeMap(lesson)
+    const { rows } = await pool.query(
+      "SELECT nodes, edges, generated_at, updated_at FROM lesson_knowledge_maps WHERE lesson_id = $1",
+      [lesson.id]
+    )
+    res.json({ map: rows[0], lesson: { id: lesson.id, slug: lesson.slug, title: lesson.title } })
+  } catch (error) { next(error) }
+})
+
+router.put("/teacher/lessons/:id/knowledge-map", async (req, res, next) => {
+  try {
+    if (!(await moduleFeatureEnabled("knowledgeMaps"))) return res.status(404).json({ error: "Phân hệ đang tắt." })
+    const lesson = await fetchLesson("l.id = $1", req.params.id)
+    if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    const map = validateKnowledgeMap(req.body)
+    const { rows } = await pool.query(
+      `INSERT INTO lesson_knowledge_maps (lesson_id, nodes, edges, updated_by)
+       VALUES ($1, $2::jsonb, $3::jsonb, $4)
+       ON CONFLICT (lesson_id) DO UPDATE SET nodes = EXCLUDED.nodes, edges = EXCLUDED.edges,
+         updated_at = NOW(), updated_by = EXCLUDED.updated_by
+       RETURNING nodes, edges, generated_at, updated_at`,
+      [lesson.id, JSON.stringify(map.nodes), JSON.stringify(map.edges), req.session.user.id]
+    )
+    res.json({ map: rows[0] })
+  } catch (error) {
+    if (error.message?.includes("Sơ đồ") || error.message?.includes("Nút") || error.message?.includes("Liên kết")) return res.status(400).json({ error: error.message })
+    next(error)
+  }
+})
 
 router.put("/teacher/lessons/:id/writing-activity", async (req, res, next) => {
   try {
@@ -723,6 +953,27 @@ router.put("/teacher/settings/registration", async (req, res, next) => {
     const requiresApproval = Boolean(req.body?.requiresApproval)
     await pool.query("UPDATE system_settings SET value = $1::jsonb, updated_at = NOW(), updated_by = $2 WHERE key = 'student_registration_requires_approval'", [JSON.stringify(requiresApproval), req.session.user.id])
     res.json({ requiresApproval })
+  } catch (error) { next(error) }
+})
+
+router.get("/teacher/settings/features", async (_req, res, next) => {
+  try { res.json({ features: await getModuleFeatures() }) } catch (error) { next(error) }
+})
+
+router.put("/teacher/settings/features", async (req, res, next) => {
+  try {
+    const key = String(req.body?.key || "")
+    const enabled = req.body?.enabled
+    if (!moduleFeatureKeys.has(key) || typeof enabled !== "boolean") return res.status(400).json({ error: "Cấu hình phân hệ không hợp lệ." })
+    const features = await getModuleFeatures()
+    features[key] = enabled
+    await pool.query(
+      `INSERT INTO system_settings (key, value, updated_by)
+       VALUES ('learning_modules_enabled', $1::jsonb, $2)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW(), updated_by = EXCLUDED.updated_by`,
+      [JSON.stringify(features), req.session.user.id]
+    )
+    res.json({ features })
   } catch (error) { next(error) }
 })
 

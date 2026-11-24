@@ -127,6 +127,15 @@ CREATE TABLE IF NOT EXISTS lesson_objective_progress (
   PRIMARY KEY (objective_id, student_id)
 );
 
+CREATE TABLE IF NOT EXISTS lesson_knowledge_maps (
+  lesson_id BIGINT PRIMARY KEY REFERENCES lessons(id) ON DELETE CASCADE,
+  nodes JSONB NOT NULL DEFAULT '[]'::jsonb,
+  edges JSONB NOT NULL DEFAULT '[]'::jsonb,
+  generated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by BIGINT REFERENCES accounts(id)
+);
+
 CREATE TABLE IF NOT EXISTS lesson_annotations (
   id BIGSERIAL PRIMARY KEY,
   lesson_id BIGINT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,

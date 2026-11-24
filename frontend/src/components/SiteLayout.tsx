@@ -11,6 +11,7 @@ import {
 import { useState } from "react"
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext"
+import { useFeatureFlags } from "../features/useFeatureFlags"
 import { SiteFooter } from "./SiteFooter"
 
 const links = [
@@ -25,8 +26,15 @@ const links = [
 export function SiteLayout() {
   const [open, setOpen] = useState(false)
   const { user, logout } = useAuth()
+  const { features, loading: featuresLoading } = useFeatureFlags()
   const location = useLocation()
   const homePath = user?.role === "teacher" ? "/giao-vien" : "/hoc-sinh"
+  const visibleLinks = links.filter(([to]) => {
+    if (to === "/xuong-ky-nang") return !featuresLoading && features.writingWorkshop
+    if (to === "/san-choi") return !featuresLoading && features.playground
+    if (to === "/so-do-tri-thuc") return !featuresLoading && features.knowledgeMaps
+    return true
+  })
   if (location.pathname.startsWith("/giao-vien")) return <Outlet />
   return (
     <div className="min-h-[100dvh] bg-paper text-ink">
@@ -42,7 +50,7 @@ export function SiteLayout() {
             </span>
           </Link>
           <nav className="hidden items-center gap-5 lg:flex">
-            {links.map(([to, label]) => (
+            {visibleLinks.map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}
@@ -85,7 +93,7 @@ export function SiteLayout() {
         </div>
         {open && (
           <nav className="border-t border-ink/15 bg-white px-4 py-3 lg:hidden">
-            {links.map(([to, label, Icon]) => (
+            {visibleLinks.map(([to, label, Icon]) => (
               <NavLink
                 onClick={() => setOpen(false)}
                 key={to}

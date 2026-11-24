@@ -4,11 +4,15 @@ import toast from "react-hot-toast"
 import { learningApi } from "../api/learning"
 import { TeacherShell } from "../components/TeacherShell"
 import { useAuth } from "../auth/AuthContext"
+import { useFeatureFlags } from "../features/useFeatureFlags"
+import type { LearningModuleFeatures } from "../api/learning"
 
 export function TeacherSettingsPage() {
   const { user, refresh } = useAuth()
+  const { features, loading: featuresLoading, updateFeature } = useFeatureFlags()
   const [requiresApproval, setRequiresApproval] = useState(true)
   const [displayName, setDisplayName] = useState(user?.displayName || "")
+  const [savingFeature, setSavingFeature] = useState<keyof LearningModuleFeatures | null>(null)
   useEffect(() => {
     void learningApi
       .registrationSetting()
@@ -25,6 +29,17 @@ export function TeacherSettingsPage() {
       toast.success("Đã lưu cấu hình.")
     } catch {
       toast.error("Không thể lưu cấu hình.")
+    }
+  }
+  const toggleFeature = async (key: keyof LearningModuleFeatures) => {
+    setSavingFeature(key)
+    try {
+      await updateFeature(key, !features[key])
+      toast.success("Đã cập nhật phân hệ.")
+    } catch {
+      toast.error("Không thể cập nhật phân hệ.")
+    } finally {
+      setSavingFeature(null)
     }
   }
   const updateProfile = async (event: FormEvent) => {
@@ -76,6 +91,22 @@ export function TeacherSettingsPage() {
             <p className="form-note">
               Tài khoản chờ duyệt sẽ không thể đăng nhập.
             </p>
+          </section>
+          <section className="settings-card settings-module-card">
+            <h2>Phân hệ hiển thị</h2>
+            <p className="form-note">Tắt phân hệ sẽ ẩn lối vào và chặn truy cập trên toàn hệ thống.</p>
+            <label className="switch-row">
+              <input type="checkbox" checked={features.writingWorkshop} disabled={featuresLoading || savingFeature !== null} onChange={() => void toggleFeature("writingWorkshop")} />
+              Xưởng kỹ năng
+            </label>
+            <label className="switch-row">
+              <input type="checkbox" checked={features.playground} disabled={featuresLoading || savingFeature !== null} onChange={() => void toggleFeature("playground")} />
+              Sân chơi
+            </label>
+            <label className="switch-row">
+              <input type="checkbox" checked={features.knowledgeMaps} disabled={featuresLoading || savingFeature !== null} onChange={() => void toggleFeature("knowledgeMaps")} />
+              Sơ đồ tri thức
+            </label>
           </section>
         </div>
       </section>

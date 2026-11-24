@@ -11,6 +11,11 @@ export type LibraryResource = Resource & { lesson: { id: number; slug: string; t
 export type WritingActivity = { id: number; lesson_id: number; instructions: string; is_active: boolean }
 export type WritingDraft = { id: number; before_text: string; after_text: string; revision_note: string }
 export type WritingCard = { id: number; step: "red" | "yellow" | "blue" | "green"; position_note: string; issue_note: string; suggestion: string; accepted_at: string | null }
+export type KnowledgeNode = { id: string; label: string; kind: "lesson" | "objective" | "section" | "custom"; parentId: string | null; x: number; y: number }
+export type KnowledgeEdge = { id: string; source: string; target: string }
+export type KnowledgeMap = { nodes: KnowledgeNode[]; edges: KnowledgeEdge[]; generated_at: string; updated_at: string }
+export type KnowledgeLesson = { id: number; slug: string; title: string; summary: string; grade: number | null; group?: string | null; status?: Lesson["status"]; has_map?: boolean; updatedAt?: string }
+export type LearningModuleFeatures = { writingWorkshop: boolean; playground: boolean; knowledgeMaps: boolean }
 export type Lesson = {
   id: number; slug: string; title: string; summary: string; objectives: string; contentHtml?: string; grade: number | null
   status: "draft" | "published" | "archived"; visibility: "public" | "authenticated" | "grade_or_class" | "teacher_only"
@@ -19,11 +24,19 @@ export type Lesson = {
 export type LessonPayload = { title: string; slug?: string; summary: string; objectives: string; contentHtml: string; grade: number | null; groupId: number | null; topicId: number | null; status: Lesson["status"]; visibility: Lesson["visibility"]; classIds: number[] }
 
 export const learningApi = {
+  moduleFeatures: async () => (await api.get<{ features: LearningModuleFeatures }>("/learning/features")).data,
+  teacherModuleFeatures: async () => (await api.get<{ features: LearningModuleFeatures }>("/learning/teacher/settings/features")).data,
+  updateModuleFeature: async (key: keyof LearningModuleFeatures, enabled: boolean) => (await api.put<{ features: LearningModuleFeatures }>("/learning/teacher/settings/features", { key, enabled })).data,
   profile: async () => (await api.get<{ profile: { displayName: string; username: string } }>("/auth/profile")).data,
   updateProfile: async (displayName: string) => (await api.put<{ profile: { displayName: string; username: string } }>("/auth/profile", { displayName })).data,
   catalog: async () => (await api.get<{ categories: Category[] }>("/learning/catalog")).data,
   lessons: async (params: Record<string, string | number | undefined>) => (await api.get<{ lessons: Lesson[] }>("/learning/lessons", { params })).data,
   lesson: async (slug: string) => (await api.get<{ lesson: Lesson }>(`/learning/lessons/${slug}`)).data,
+  knowledgeMaps: async () => (await api.get<{ lessons: KnowledgeLesson[] }>("/learning/knowledge-maps")).data,
+  knowledgeMap: async (slug: string) => (await api.get<{ map: KnowledgeMap; lesson: { id: number; slug: string; title: string } }>(`/learning/lessons/${slug}/knowledge-map`)).data,
+  teacherKnowledgeMaps: async () => (await api.get<{ lessons: KnowledgeLesson[] }>("/learning/teacher/knowledge-maps")).data,
+  teacherKnowledgeMap: async (slug: string) => (await api.get<{ map: KnowledgeMap; lesson: { id: number; slug: string; title: string } }>(`/learning/teacher/lessons/${slug}/knowledge-map`)).data,
+  saveKnowledgeMap: async (lessonId: number, map: Pick<KnowledgeMap, "nodes" | "edges">) => (await api.put<{ map: KnowledgeMap }>(`/learning/teacher/lessons/${lessonId}/knowledge-map`, map)).data,
   resources: async (params: Record<string, string | number | undefined>) => (await api.get<{ resources: LibraryResource[] }>("/learning/resources", { params })).data,
   toggleObjective: async (slug: string, objectiveId: number) => (await api.post<{ completed: boolean }>(`/learning/lessons/${slug}/objectives/${objectiveId}/toggle`)).data,
   comments: async (slug: string) => (await api.get<{ comments: LessonComment[] }>(`/learning/lessons/${slug}/comments`)).data,
