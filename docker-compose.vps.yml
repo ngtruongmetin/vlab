@@ -42,12 +42,15 @@ services:
     build:
       context: .
       dockerfile: deploy/nginx/Dockerfile
+    ports:
+      - "127.0.0.1:8081:80"
     depends_on:
       backend:
         condition: service_healthy
     restart: unless-stopped
 
   caddy:
+    profiles: ["caddy"]
     image: caddy:2-alpine
     environment:
       VLAB_DOMAIN: ${VLAB_DOMAIN}

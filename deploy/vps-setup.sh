@@ -68,6 +68,13 @@ if [[ -n "$local_domain" && ! "$local_domain" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61
   fail "Domain không hợp lệ. Nhập hostname như vlab.example.com, không nhập scheme hoặc đường dẫn."
 fi
 
+host_nginx=false
+if systemctl is-active --quiet nginx; then
+  host_nginx=true
+  [[ -n "$local_domain" ]] || fail "Nginx host đang chạy; cần nhập domain để cấu hình reverse proxy và HTTPS."
+  [[ ! -e /etc/nginx/sites-available/vlab ]] || fail "Đã có /etc/nginx/sites-available/vlab; script không ghi đè cấu hình này."
+fi
+
 teacher_name="$(prompt_default 'Tên hiển thị giáo viên' 'Giáo viên VLab')"
 [[ -n "$teacher_name" && "$teacher_name" != *$'\n'* && "$teacher_name" != *$'\r'* ]] || fail "Tên hiển thị không hợp lệ."
 
@@ -77,10 +84,43 @@ teacher_username=admin
 teacher_password=admin123
 secure_cookie=false
 domain_address=':80'
+http_port=80
 https_port=443
-if [[ -n "$local_domain" ]]; then
+compose_profiles=caddy
+if [[ "$host_nginx" == true ]]; then
+  secure_cookie=true
+  http_port=127.0.0.1:8081
+  https_port=127.0.0.1:8443
+  compose_profiles=""
+elif [[ -n "$local_domain" ]]; then
   secure_cookie=true
   domain_address="$local_domain"
+fi
+
+if [[ "$host_nginx" == true ]]; then
+  "${SUDO[@]}" tee /etc/nginx/sites-available/vlab >/dev/null <<EOF
+server {
+  listen 80;
+  listen [::]:80;
+  server_name $local_domain;
+  client_max_body_size 512m;
+  location / {
+    proxy_pass http://127.0.0.1:8081;
+    proxy_http_version 1.1;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto \$scheme;
+  }
+}
+EOF
+  "${SUDO[@]}" ln -s /etc/nginx/sites-available/vlab /etc/nginx/sites-enabled/vlab
+  "${SUDO[@]}" nginx -t
+  "${SUDO[@]}" systemctl reload nginx
+  if ! command -v certbot >/dev/null 2>&1; then
+    "${SUDO[@]}" apt-get update
+    "${SUDO[@]}" apt-get install -y certbot python3-certbot-nginx
+  fi
 fi
 
 umask 077
@@ -94,10 +134,11 @@ SEED_TEACHER_USERNAME=$teacher_username
 SEED_TEACHER_PASSWORD=$teacher_password
 SEED_TEACHER_NAME=$teacher_name
 VLAB_DOMAIN=$domain_address
-VLAB_HTTP_PORT=80
+VLAB_HTTP_PORT=$http_port
 VLAB_HTTPS_PORT=$https_port
 COMPOSE_FILE=docker-compose.vps.yml
 COMPOSE_PROJECT_NAME=vlab
+COMPOSE_PROFILES=$compose_profiles
 EOF
 chmod 600 "$REPO_ROOT/.env"
 
@@ -118,6 +159,10 @@ compose config --quiet
 printf 'Đang build và khởi chạy VLab...\n'
 compose up -d --build
 
+if [[ "$host_nginx" == true ]]; then
+  "${SUDO[@]}" certbot --nginx --redirect -d "$local_domain"
+fi
+
 app_url="http://<IP-VPS>"
 if [[ -n "$local_domain" ]]; then
   app_url="https://$local_domain"
@@ -130,7 +175,14 @@ fi
 
 ready=false
 for _ in $(seq 1 60); do
-  if curl -fsS "http://127.0.0.1:80/api/health" >/dev/null 2>&1; then
+  if [[ "$host_nginx" == true ]]; then
+    health_url="https://$local_domain/api/health"
+    health_args=(-k -H "Host: $local_domain")
+  else
+    health_url="http://127.0.0.1:80/api/health"
+    health_args=()
+  fi
+  if curl -fsS "${health_args[@]}" "$health_url" >/dev/null 2>&1; then
     ready=true
     break
   fi
@@ -147,6 +199,8 @@ printf 'Tài khoản seed: %s / %s\n' "$teacher_username" "$teacher_password"
 printf 'Hãy đổi mật khẩu ngay sau lần đăng nhập đầu tiên.\n'
 if [[ -z "$local_domain" ]]; then
   printf 'HTTP không mã hóa. Không dùng đăng nhập thật qua mạng công cộng nếu chưa cấu hình domain/HTTPS.\n'
+elif [[ "$host_nginx" == true ]]; then
+  printf 'Nginx host đang proxy HTTPS tới web container tại 127.0.0.1:8081.\n'
 else
   printf 'Đảm bảo DNS A/AAAA của %s trỏ về VPS và cổng TCP 80/443 được mở ở firewall VPS/cloud.\n' "$local_domain"
 fi

@@ -10,7 +10,7 @@ canonical là `student` và `teacher`; kiểm tra quyền luôn được thực 
 - Xác thực: session HTTP-only lưu bằng `connect-pg-simple`; mật khẩu được hash
   bằng bcrypt. Không dùng JWT trừ khi có kế hoạch migration rõ ràng.
 - Hạ tầng: Docker Compose; development dùng Vite proxy, production dùng Nginx
-  proxy `/api` và `/assets` với SPA fallback.
+  proxy `/api`, phục vụ bundle frontend từ filesystem và dùng SPA fallback.
 - Database và app mặc định dùng `Asia/Ho_Chi_Minh`.
 
 ## Cấu trúc
