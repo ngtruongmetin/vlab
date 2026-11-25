@@ -21,7 +21,6 @@ export function HomePage() {
             <Link className="button-primary" to="/hoc-van">Bắt đầu khám phá <ArrowRight size={18} /></Link>
             <Link className="home-text-link" to="/hop-giai-phap">Gửi một ý tưởng <ArrowRight size={17} /></Link>
           </div>
-          <div className="home-hero-note"><span>01</span><p>Đọc chậm một chút.<br />Thấy thêm nhiều điều.</p></div>
         </div>
 
         <div className="home-hero-art"><img src="/images/hero.png" alt="Ảnh cô gái đọc sách" /></div>
