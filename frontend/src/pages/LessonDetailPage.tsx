@@ -84,37 +84,12 @@ export function LessonDetailPage() {
   if (!lesson)
     return <section className="page-status">Đang tải bài học...</section>
   return (
-    <article className="mx-auto max-w-7xl px-4 py-6 lg:px-8 lg:py-8">
+    <article className="lesson-detail-page mx-auto max-w-[1600px] px-4 py-6 lg:px-8 lg:py-8">
       <Link className="back-link" to="/hoc-van">
         <ArrowLeft size={18} /> Tất cả bài học
       </Link>
-      <figure className="lesson-detail-cover">
-        <img src={lesson.coverUrl || fallbackLessonCover(lesson)} alt={`Ảnh bìa bài ${lesson.title}`} />
-        <figcaption>{lesson.topic?.name || lesson.group?.name || "Học Văn"}</figcaption>
-      </figure>
-      <header className="lesson-header max-w-4xl">
-        <div className="flex flex-wrap gap-2">
-          <span className="lesson-tag">
-            {lesson.grade ? "Lớp " + lesson.grade : "Liên khối"}
-          </span>
-          {lesson.group && (
-            <span className="lesson-tag">{lesson.group.name}</span>
-          )}
-          {lesson.topic && (
-            <span className="lesson-tag">{lesson.topic.name}</span>
-          )}
-        </div>
-        <h1>{lesson.title}</h1>
-        {lesson.summary && <p>{lesson.summary}</p>}
-        <small>Cập nhật bởi {lesson.author}</small>
-      </header>
-      {!featuresLoading && features.knowledgeMaps && <div className="mt-6">
-        <Link className="button-secondary" to={`/so-do-tri-thuc/${lesson.slug}`}>
-          <TreeStructure size={18} /> Mở sơ đồ tri thức
-        </Link>
-      </div>}
-      <div className="mt-6 grid gap-10">
-        <main>
+      <div className="lesson-detail-layout">
+        <aside className="lesson-objectives-sidebar">
           {lesson.objectivesList?.length ? (
             <section className="lesson-objectives">
               <NotePencil size={22} />
@@ -148,7 +123,31 @@ export function LessonDetailPage() {
                 <p>{lesson.objectives}</p>
               </div>
             </section>
-          ) : null}
+          ) : <section className="lesson-objectives lesson-objectives-empty"><NotePencil size={22} /><div><h2>Mục tiêu bài học</h2><p>Giáo viên chưa thêm mục tiêu cho bài này.</p></div></section>}
+        </aside>
+
+        <main className="lesson-main-column">
+          <figure className="lesson-detail-cover">
+            <img src={lesson.coverUrl || fallbackLessonCover(lesson)} alt={`Ảnh bìa bài ${lesson.title}`} />
+            <figcaption>{lesson.topic?.name || lesson.group?.name || "Học Văn"}</figcaption>
+          </figure>
+          <header className="lesson-header">
+            <div className="flex flex-wrap gap-2">
+              <span className="lesson-tag">
+                {lesson.grade ? "Lớp " + lesson.grade : "Liên khối"}
+              </span>
+              {lesson.group && <span className="lesson-tag">{lesson.group.name}</span>}
+              {lesson.topic && <span className="lesson-tag">{lesson.topic.name}</span>}
+            </div>
+            <h1>{lesson.title}</h1>
+            {lesson.summary && <p>{lesson.summary}</p>}
+            <small>Cập nhật bởi {lesson.author}</small>
+          </header>
+          {!featuresLoading && features.knowledgeMaps && <div className="mt-5">
+            <Link className="button-secondary" to={`/so-do-tri-thuc/${lesson.slug}`}>
+              <TreeStructure size={18} /> Mở sơ đồ tri thức
+            </Link>
+          </div>}
           <div className="lesson-content reader-content" dangerouslySetInnerHTML={{ __html: lesson.contentHtml || "" }} />
           {lesson.resources?.length ? (
             <section className="resource-section">
@@ -196,6 +195,7 @@ export function LessonDetailPage() {
             </section>
           ) : null}
         </main>
+        <aside className="lesson-discussion-sidebar">
         <section className="discussion-section">
           <p className="eyebrow">Trao đổi</p>
           <h2>Bình luận bài học</h2>
@@ -285,6 +285,7 @@ export function LessonDetailPage() {
             ))}
           </div>
         </section>
+        </aside>
       </div>
     </article>
   )

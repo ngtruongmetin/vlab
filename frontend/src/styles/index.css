@@ -50,15 +50,22 @@
   .empty-state p { @apply mt-2 max-w-md leading-7; }
   .inline-error { @apply border-l-4 border-terracotta bg-terracotta/10 px-4 py-3 text-sm text-ink; }
   .back-link { @apply inline-flex items-center gap-2 text-sm font-semibold text-moss transition hover:text-terracotta; }
-  .lesson-header { @apply mt-4 border-y border-ink/15 py-6 md:py-8; }
+  .lesson-detail-layout { @apply mt-6 grid gap-8; }
+  .lesson-main-column, .lesson-objectives-sidebar, .lesson-discussion-sidebar { @apply min-w-0; }
+  .lesson-header { @apply mt-5 border-b border-ink/15 py-5 md:py-7; }
   .lesson-header h1 { @apply mt-5 font-serif text-4xl font-semibold leading-tight text-ink md:text-6xl; text-wrap: balance; }
   .lesson-header p { @apply mt-5 max-w-2xl text-lg leading-8 text-ink/70; }
   .lesson-header small { @apply mt-4 block text-sm text-ink/55; }
-  .lesson-detail-cover { @apply relative mt-6 aspect-[16/7] max-w-5xl overflow-hidden bg-ink/5; border-radius: 5px; }
+  .lesson-detail-cover { @apply relative m-0 aspect-[16/8] w-full overflow-hidden bg-ink/5; border-radius: 5px; }
   .lesson-detail-cover img { @apply size-full object-cover; }
   .lesson-detail-cover figcaption { @apply absolute bottom-4 left-4 bg-white/90 px-3 py-1.5 text-xs font-semibold text-moss; }
   .lesson-tag { @apply border border-moss/25 bg-moss/5 px-3 py-1.5 text-xs font-semibold text-moss; border-radius: 2px; }
   .lesson-objectives { @apply mt-6 flex gap-4 border-l-4 border-terracotta bg-white p-6; border-radius: 4px; }
+  .lesson-objectives-sidebar .lesson-objectives { @apply mt-0 gap-3 p-4; }
+  .lesson-objectives-sidebar .lesson-objectives h2 { @apply text-xl; }
+  .lesson-objectives-sidebar .objective-list { @apply gap-4; }
+  .lesson-objectives-sidebar .objective-list label { @apply gap-2 text-sm; }
+  .lesson-objectives-empty { @apply min-h-32; }
   .lesson-objectives svg { @apply shrink-0 text-terracotta; }
   .lesson-objectives h2, .resource-section h2 { @apply font-serif text-2xl font-semibold text-ink; }
   .lesson-objectives p { @apply mt-2 whitespace-pre-line leading-7 text-ink/70; }
@@ -79,7 +86,7 @@
   .progress-track { @apply mt-4 h-2 overflow-hidden bg-ink/10; border-radius: 99px; } .progress-track span { @apply block h-full bg-terracotta transition-[width] duration-300; border-radius: 99px; }
   .reader-panel h2, .discussion-section h2 { @apply font-serif text-2xl font-semibold text-ink; }
   .objective-list { @apply mt-4 grid gap-3; } .objective-list label { @apply flex items-start gap-3 text-sm font-medium leading-6 text-ink/75; } .objective-list input { @apply m-1 size-4 shrink-0 accent-moss; }
-  .discussion-section { @apply mt-14 border-t-2 border-ink pt-8; } .discussion-section h2 { @apply mt-2 text-3xl; }
+  .discussion-section { @apply mt-0 border-t-2 border-ink pt-5; } .discussion-section h2 { @apply mt-2 text-2xl; }
   .discussion-composer { @apply mt-6 grid gap-3 border border-ink/15 bg-white p-5; border-radius: 8px; } .discussion-composer textarea { @apply m-0; }
   .login-note { @apply mt-6 border-l-4 border-moss bg-moss/5 p-4 text-sm text-ink/70; } .login-note a { @apply font-semibold text-moss underline; }
   .comment-list { @apply mt-7 grid gap-5; } .comment-item { @apply border-t border-ink/15 pt-5; } .comment-item > div { @apply flex items-baseline justify-between gap-3; } .comment-item small { @apply text-xs text-ink/55; } .comment-item > p, .comment-reply p { @apply mt-2 leading-7 text-ink/75; } .comment-reply { @apply mt-4 border-l-2 border-moss/30 pl-4; } .comment-reply strong { @apply text-sm text-ink; }
@@ -335,5 +342,9 @@
   .home-section-heading h2 { @apply text-3xl; }
   .home-lesson { @apply min-h-0; grid-template-columns: minmax(0, 1fr); }
   .home-lesson-cover { @apply aspect-[16/9] h-auto min-h-0; }
+}
+@media (min-width: 1280px) {
+  .lesson-detail-layout { grid-template-columns: 13rem minmax(0, 1fr) 17rem; align-items: start; column-gap: 1.5rem; }
+  .lesson-objectives-sidebar, .lesson-discussion-sidebar { position: sticky; top: 1.5rem; max-height: calc(100dvh - 3rem); overflow-y: auto; scrollbar-width: thin; }
 }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }
