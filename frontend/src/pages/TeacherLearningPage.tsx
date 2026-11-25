@@ -343,6 +343,10 @@ function LessonEditor({
   )
   const [savedId, setSavedId] = useState(lesson?.id || 0)
   const [saving, setSaving] = useState(false)
+  const [coverFile, setCoverFile] = useState<File | null>(null)
+  const [coverUrl, setCoverUrl] = useState(lesson?.coverUrl || null)
+  const [removeCover, setRemoveCover] = useState(false)
+  const [coverPreview, setCoverPreview] = useState<string | null>(null)
   const [file, setFile] = useState<File | null>(null)
   const [resourceTitle, setResourceTitle] = useState("")
   const [resources, setResources] = useState<Resource[]>(
@@ -350,6 +354,12 @@ function LessonEditor({
   )
   const [library, setLibrary] = useState<Resource[]>([])
   const [attachId, setAttachId] = useState("")
+  useEffect(() => {
+    if (!coverFile) { setCoverPreview(null); return }
+    const url = URL.createObjectURL(coverFile)
+    setCoverPreview(url)
+    return () => URL.revokeObjectURL(url)
+  }, [coverFile])
   useEffect(() => {
     void learningApi
       .teacherResources()
@@ -372,6 +382,21 @@ function LessonEditor({
         : await learningApi.createLesson(form)
       setSavedId(result.lesson.id)
       setForm((current) => ({ ...current, slug: result.lesson.slug }))
+      try {
+        if (coverFile) {
+          const cover = await learningApi.uploadLessonCover(result.lesson.id, coverFile)
+          setCoverUrl(cover.coverUrl)
+          setCoverFile(null)
+          setRemoveCover(false)
+        } else if (removeCover && coverUrl) {
+          await learningApi.deleteLessonCover(result.lesson.id)
+          setCoverUrl(null)
+          setRemoveCover(false)
+        }
+      } catch {
+        toast.error("Bài học đã lưu nhưng chưa cập nhật được ảnh bìa.")
+        return
+      }
       await onSaved()
       toast.success("Đã lưu bài học.")
     } catch {
@@ -490,6 +515,24 @@ function LessonEditor({
             .map((item) => ({ value: item.id, label: item.name }))}
         />
       </div>
+      <section className="cover-editor" aria-labelledby="cover-editor-title">
+        <div><h3 id="cover-editor-title">Ảnh bìa bài học</h3><p>Ảnh sẽ tự căn và cắt vừa khung. JPG, PNG hoặc WebP, tối đa 8 MB.</p></div>
+        {(coverPreview || (coverUrl && !removeCover)) && <img className="cover-editor-preview" src={coverPreview || coverUrl || undefined} alt="Xem trước ảnh bìa bài học" />}
+        <div className="cover-editor-actions">
+          <label className="button-secondary w-fit cursor-pointer">
+            <FileArrowUp size={18} />{coverFile ? "Đổi ảnh bìa" : "Chọn ảnh bìa"}
+            <input key={coverFile?.name || "empty-cover"} className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+              const file = event.target.files?.[0]
+              if (!file) return
+              if (file.size > 8 * 1024 * 1024) { toast.error("Ảnh bìa phải nhỏ hơn 8 MB."); return }
+              setCoverFile(file)
+              setRemoveCover(false)
+            }} />
+          </label>
+          {(coverUrl || coverFile) && <button type="button" className="button-secondary" onClick={() => { setCoverFile(null); setRemoveCover(true) }}>Gỡ ảnh bìa</button>}
+          {!savedId && <span className="form-note">Ảnh sẽ được tải lên khi lưu bài học lần đầu.</span>}
+        </div>
+      </section>
       <div className="editor-field">
         <span>Nội dung bài học</span>
         <RichTextEditor

@@ -36,10 +36,12 @@
   .password-field { @apply relative mt-2 block; } .password-field input { @apply mt-0 pr-12; } .password-field button { @apply absolute right-1 top-1 grid size-10 place-items-center text-ink/55 hover:text-ink; }
   .lesson-rich-editor { @apply mt-2 w-full; } .lesson-rich-editor .mantine-RichTextEditor-content { min-height: 420px; } .lesson-rich-editor .ProseMirror { min-height: 420px; padding: 1.25rem; } @media (max-width: 640px) { .lesson-rich-editor .mantine-RichTextEditor-content, .lesson-rich-editor .ProseMirror { min-height: 320px; } }
   .lesson-grid { @apply grid gap-x-7 gap-y-8 md:grid-cols-2 xl:grid-cols-3; }
-  .lesson-card { @apply block border-t-2 border-ink bg-transparent py-5 transition hover:border-terracotta; }
+  .lesson-card { @apply flex flex-col overflow-hidden border border-ink/10 bg-white transition hover:-translate-y-1 hover:border-terracotta; border-radius: 4px; }
+  .lesson-card-cover { @apply aspect-[16/10] w-full object-cover; }
+  .lesson-card-copy { @apply flex flex-1 flex-col p-4 sm:p-5; }
   .lesson-card-top, .lesson-card-bottom { @apply flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-moss; }
   .lesson-card-top span { @apply border border-moss/25 px-2 py-1; border-radius: 2px; }
-  .lesson-card h2 { @apply mt-5 font-serif text-2xl font-semibold leading-tight text-ink; } .lesson-card:hover h2 { @apply text-terracotta; }
+  .lesson-card h2 { @apply mt-4 font-serif text-2xl font-semibold leading-tight text-ink; text-wrap: balance; } .lesson-card:hover h2 { @apply text-terracotta; }
   .lesson-card p { @apply mt-3 min-h-14 leading-7 text-ink/70; }
   .lesson-card-bottom { @apply mt-6 border-t border-ink/10 pt-4 text-ink/60; }
   .lesson-skeleton { @apply h-64 animate-pulse bg-ink/10; border-radius: 4px; }
@@ -52,6 +54,9 @@
   .lesson-header h1 { @apply mt-5 font-serif text-4xl font-semibold leading-tight text-ink md:text-6xl; text-wrap: balance; }
   .lesson-header p { @apply mt-5 max-w-2xl text-lg leading-8 text-ink/70; }
   .lesson-header small { @apply mt-4 block text-sm text-ink/55; }
+  .lesson-detail-cover { @apply relative mt-6 aspect-[16/7] max-w-5xl overflow-hidden bg-ink/5; border-radius: 5px; }
+  .lesson-detail-cover img { @apply size-full object-cover; }
+  .lesson-detail-cover figcaption { @apply absolute bottom-4 left-4 bg-white/90 px-3 py-1.5 text-xs font-semibold text-moss; }
   .lesson-tag { @apply border border-moss/25 bg-moss/5 px-3 py-1.5 text-xs font-semibold text-moss; border-radius: 2px; }
   .lesson-objectives { @apply mt-6 flex gap-4 border-l-4 border-terracotta bg-white p-6; border-radius: 4px; }
   .lesson-objectives svg { @apply shrink-0 text-terracotta; }
@@ -167,7 +172,49 @@
    .solution-modal-backdrop { @apply fixed inset-0 z-50 grid place-items-center bg-ink/60 p-4 md:p-6; } .solution-modal { @apply max-h-[94dvh] w-full overflow-y-auto bg-[#fffaf1] p-5 md:max-w-4xl md:p-7; border-radius: 14px; } .solution-modal-head { @apply flex items-start justify-between gap-5 border-b border-ink/15 pb-5; } .solution-modal-head h2 { @apply mt-2 font-serif text-3xl font-semibold; } .solution-modal .solution-form { @apply mt-5 border-0 bg-transparent p-0; }
   .solution-entry-header { @apply mt-8 border-y-2 border-[#26382d] py-8; } .solution-entry-header small { @apply font-semibold text-amber-800; } .solution-entry-header h1 { @apply mt-3 font-serif text-5xl font-semibold leading-tight; } .solution-entry-header p { @apply mt-5 max-w-2xl text-lg leading-8 text-ink/70; } .solution-entry-body { @apply mt-10 grid gap-8; } .solution-entry-body section { @apply border-l-4 border-moss bg-white p-6; border-radius: 8px; } .solution-entry-body h2 { @apply font-serif text-2xl font-semibold; } .solution-entry-body p { @apply mt-3 whitespace-pre-line leading-8 text-ink/75; }
   .report-panel { @apply mt-8 border-t border-ink/15 pt-5; } .report-panel > div { @apply mt-3 max-w-xl; } .report-panel textarea { @apply m-0; }
-  .home-solution-callout { @apply grid gap-8 border-l-4 border-amber-400 bg-[#26382d] p-7 md:grid-cols-[1.2fr_.8fr] md:p-10; border-radius: 10px; }
+  .home-hero { @apply overflow-hidden bg-[#f1efe4]; }
+  .home-hero-inner { min-height: 510px; }
+  .home-hero-copy { @apply relative z-10 py-2; }
+  .home-hero-copy h1 { @apply font-serif text-[3.65rem] font-semibold leading-[.98] sm:text-6xl xl:text-7xl; text-wrap: balance; }
+  .home-hero-copy h1 em { @apply font-medium text-terracotta; }
+  .home-hero-note { @apply mt-8 flex items-center gap-3 border-l-2 border-terracotta pl-3; }
+  .home-hero-note span { @apply font-mono text-xs font-bold text-terracotta; }
+  .home-hero-note p { @apply text-xs font-semibold leading-5 text-ink/65; }
+  .home-hero-bottom { @apply border-t border-ink/15 text-[10px] font-bold text-ink/45; letter-spacing: .12em; }
+  .home-text-link { @apply inline-flex items-center gap-2 text-sm font-bold text-moss transition hover:text-terracotta; }
+  .reading-illustration { @apply relative isolate m-0 min-h-[300px] overflow-hidden sm:min-h-[380px] lg:min-h-[420px]; border-radius: 5px; }
+  .reading-illustration > img { @apply absolute inset-0 size-full object-cover; object-position: 50% 52%; }
+  .reading-illustration::after { content: ""; @apply absolute inset-0 bg-gradient-to-t from-[#142c25]/55 via-transparent to-[#142c25]/10; }
+  .photo-label { @apply absolute left-5 top-5 z-10 bg-white/90 px-3 py-2 text-[10px] font-bold text-moss sm:left-7 sm:top-7; letter-spacing: .12em; }
+  .reading-illustration figcaption { @apply absolute bottom-5 left-5 z-10 flex items-start gap-2 bg-white/95 px-4 py-3 font-serif text-sm font-semibold leading-5 text-ink sm:bottom-7 sm:left-7; border-radius: 3px; }
+  .reading-illustration figcaption svg { @apply mt-0.5 shrink-0 text-terracotta; }
+  .home-section-heading { @apply flex flex-wrap items-end justify-between gap-5; }
+  .home-section-heading h2 { @apply max-w-3xl text-4xl sm:text-5xl; }
+  .home-lessons { @apply border-y border-ink/10 bg-white; }
+  .home-lesson-grid { @apply mt-8 grid gap-4; }
+  .home-lesson { @apply relative grid min-h-56 overflow-hidden border border-ink/10 bg-[#f6f5f0] transition hover:-translate-y-0.5 hover:border-terracotta; grid-template-columns: minmax(15rem, .72fr) minmax(0, 1fr); border-radius: 4px; }
+  .home-lesson-cover { @apply h-full min-h-56 w-full object-cover; }
+  .home-lesson-copy { @apply relative flex flex-1 flex-col p-5; }
+  .home-lesson-index { @apply absolute right-5 top-3 font-serif text-4xl font-semibold text-moss/15; }
+  .home-lesson-grade { @apply text-xs font-bold text-terracotta; }
+  .home-lesson h3 { @apply mt-3 max-w-[85%] font-serif text-2xl font-semibold leading-tight text-ink; text-wrap: balance; }
+  .home-lesson-summary { @apply mt-2 text-sm leading-6 text-ink/65; }
+  .home-lesson-action { @apply mt-auto inline-flex items-center gap-2 pt-5 text-sm font-bold text-moss; }
+  .home-lessons-empty { @apply flex min-h-44 items-center gap-4 bg-[#f6f5f0] p-5 text-sm leading-6 text-ink/60; }
+  .home-lessons-empty svg { @apply shrink-0 text-moss; }
+  .home-ideas { @apply grid overflow-hidden bg-[#315c4c] text-white md:grid-cols-[.85fr_1.15fr]; border-radius: 6px; }
+  .home-ideas-art { @apply relative min-h-52 overflow-hidden sm:min-h-64; }
+  .home-ideas-art img { @apply absolute inset-0 size-full object-cover; object-position: 54% 45%; }
+  .home-ideas-art::after { content: ""; @apply absolute inset-0 bg-[#142c25]/15; }
+  .home-ideas-copy { @apply px-6 py-8 sm:px-10 sm:py-10; }
+  .home-ideas-copy .eyebrow { @apply text-[#f2c36a]; }
+  .home-ideas-copy h2 { @apply text-4xl text-white sm:text-5xl; }
+  .home-ideas-link { @apply mt-6 inline-flex items-center gap-2 border-b border-[#f2c36a] pb-2 text-sm font-bold text-[#f2c36a] transition hover:text-white; }
+  .cover-editor { @apply mt-7 grid gap-4 border border-ink/15 bg-[#f6f5f0] p-5 sm:p-6; border-radius: 5px; }
+  .cover-editor h3 { @apply font-serif text-xl font-semibold text-ink; }
+  .cover-editor p { @apply mt-1 text-sm leading-6 text-ink/60; }
+  .cover-editor-preview { @apply aspect-[16/8] w-full max-w-xl object-cover; border-radius: 4px; }
+  .cover-editor-actions { @apply flex flex-wrap items-center gap-3; }
   .writing-activity { @apply mt-12 border-t-2 border-ink pt-8; } .writing-activity h2 { @apply mt-2 font-serif text-3xl font-semibold; } .writing-drafts { @apply mt-6 grid gap-5 md:grid-cols-2; } .writing-activity > label { @apply mt-5; }
   .writing-card-form { @apply mt-7 grid gap-3 border border-ink/15 bg-white p-5; border-radius: 10px; } .writing-step-buttons { @apply grid gap-2 md:grid-cols-4; } .writing-step-buttons button { @apply border p-2 text-sm font-semibold; border-radius: 8px; } .writing-step-buttons .red { @apply border-red-300 bg-red-50 text-red-900; } .writing-step-buttons .yellow { @apply border-amber-300 bg-amber-50 text-amber-900; } .writing-step-buttons .blue { @apply border-sky-300 bg-sky-50 text-sky-900; } .writing-step-buttons .green { @apply border-emerald-300 bg-emerald-50 text-emerald-900; }
   .writing-cards { @apply mt-5 grid gap-3 md:grid-cols-2; } .writing-cards article { @apply border-l-4 bg-white p-4; border-radius: 8px; } .writing-cards article.red { @apply border-red-500; } .writing-cards article.yellow { @apply border-amber-400; } .writing-cards article.blue { @apply border-sky-500; } .writing-cards article.green { @apply border-emerald-500; } .writing-cards p { @apply mt-2 text-sm leading-6 text-ink/70; } .writing-cards button { @apply mt-3 text-moss; }
@@ -232,12 +279,6 @@
   .student-class-form .row-actions { @apply mt-5; }
   .student-empty-classes { @apply py-6 text-sm text-ink/60; }
   .student-toolbar { @apply mt-6 grid gap-4 md:grid-cols-2; } .student-toolbar .selector-label { @apply mt-0; } .student-toolbar .search-field { @apply self-auto; } .student-pending { @apply mt-6 grid gap-3 border-l-4 border-amber-400 bg-amber-50 p-5; border-radius: 4px; } .student-pending > div { @apply flex flex-wrap items-center justify-between gap-3 border-t border-amber-900/10 pt-3; } .student-pending small { @apply text-ink/55; } .student-pending > div > div { @apply flex gap-2; } .student-list { @apply mt-6; } .student-list article { @apply flex flex-wrap items-center justify-between gap-4 border-b border-ink/10 py-5 last:border-b-0; } .student-list h3 { @apply mt-3 font-serif text-xl font-semibold; } .student-list p { @apply mt-1 text-sm text-ink/65; }
-  .hero-paper { background-color: #e7e4d8; background-image: linear-gradient(rgba(23,42,37,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(23,42,37,.045) 1px, transparent 1px); background-size: 22px 22px; }
-  .hero-art { @apply relative min-h-[320px] overflow-hidden border border-ink/20 bg-moss p-6 text-paper md:min-h-[440px]; border-radius: 6px; }
-  .hero-art::before { content: ""; @apply absolute -right-10 -top-14 size-72 rounded-full border-[32px] border-paper/20; }
-  .hero-art::after { content: ""; @apply absolute -bottom-12 -left-16 size-64 rounded-full border-[28px] border-terracotta/75; }
-  .hero-art-copy { @apply relative z-10 max-w-[17rem] font-serif text-4xl font-semibold leading-none md:text-5xl; }
-  .feature-strip { @apply grid border-t border-ink/15 md:grid-cols-3; } .feature-strip a { @apply border-b border-ink/15 p-6 transition hover:bg-white md:border-r md:last:border-r-0; } .feature-strip h2 { @apply mt-8 font-serif text-2xl font-semibold text-ink; } .feature-strip a:hover h2 { @apply text-terracotta; } .feature-strip p { @apply mt-3 leading-7 text-ink/65; }
   .site-footer { @apply border-t border-ink/15 bg-white; } .site-footer a:hover { @apply text-terracotta; }
   .knowledge-catalog { @apply mx-auto max-w-7xl px-4 py-10 lg:px-8 lg:py-14; }
   .knowledge-catalog-heading { @apply flex flex-wrap items-end justify-between gap-6 border-b-2 border-ink pb-7; }
@@ -284,4 +325,15 @@
   .knowledge-editor .button-secondary { @apply justify-self-start; }
 }
 @media (max-width: 640px) { .knowledge-detail { @apply px-3 py-5; } .knowledge-catalog-heading { @apply items-stretch; } .knowledge-catalog-heading .knowledge-search { @apply w-full; } .knowledge-card { @apply min-h-56; } .knowledge-toolbar { @apply items-start; } .knowledge-zoom-controls { @apply w-full justify-end; } }
+@media (max-width: 640px) {
+  .home-hero-copy h1 { font-size: 3.1rem; }
+  .home-hero-inner { gap: 1.25rem; }
+  .home-hero-note { @apply mt-5; }
+  .reading-illustration { min-height: 280px; }
+  .home-hero-bottom { font-size: 8px; }
+  .home-space { min-height: 14rem; }
+  .home-section-heading h2 { @apply text-3xl; }
+  .home-lesson { @apply min-h-0; grid-template-columns: minmax(0, 1fr); }
+  .home-lesson-cover { @apply aspect-[16/9] h-auto min-h-0; }
+}
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; } }

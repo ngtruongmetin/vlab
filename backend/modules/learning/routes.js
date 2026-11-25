@@ -49,6 +49,23 @@ const upload = multer({
   fileFilter: (_req, file, callback) => callback(null, allowedMimeTypes.has(file.mimetype)),
 })
 
+const coverExtensions = { "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp" }
+const coverUpload = multer({
+  storage: multer.diskStorage({
+    destination: uploadsDir,
+    filename: (_req, file, callback) => callback(null, `${crypto.randomUUID()}${coverExtensions[file.mimetype] || ".img"}`),
+  }),
+  limits: { fileSize: 8 * 1024 * 1024 },
+  fileFilter: (_req, file, callback) => callback(null, Object.hasOwn(coverExtensions, file.mimetype)),
+})
+
+function parseCoverUpload(req, res, next) {
+  coverUpload.single("cover")(req, res, (error) => {
+    if (error) return res.status(400).json({ error: "Ảnh bìa phải là JPG, PNG hoặc WebP và không quá 8 MB." })
+    return next()
+  })
+}
+
 const excelUpload = multer({
   storage,
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -81,6 +98,7 @@ function lessonDto(row, detail = false) {
   const lesson = {
     id: row.id,
     slug: row.slug,
+    coverUrl: row.cover_image ? `/api/learning/lessons/${row.slug}/cover` : null,
     title: row.title,
     summary: row.summary,
     objectives: row.objectives,
@@ -381,6 +399,20 @@ router.get("/lessons/:slug", async (req, res, next) => {
     const { rows: scopeRows } = await pool.query("SELECT class_id FROM lesson_class_scopes WHERE lesson_id = $1", [lesson.id])
     res.json({ lesson: { ...lessonDto(lesson, true), classIds: scopeRows.map((row) => row.class_id), resources, objectivesList: objectives.map((item) => ({ ...item, completed: completedObjectiveIds.includes(item.id) })) } })
   } catch (error) { next(error) }
+})
+
+router.get("/lessons/:slug/cover", async (req, res, next) => {
+  try {
+    const lesson = await fetchLesson("l.slug = $1", req.params.slug)
+    if (!lesson || !lesson.cover_image || !(await userCanAccessLesson(learnerViewUser(req.session.user), lesson))) {
+      return res.status(404).end()
+    }
+    const filename = path.basename(lesson.cover_image)
+    const filepath = path.join(uploadsDir, filename)
+    if (!fs.existsSync(filepath)) return res.status(404).end()
+    res.set("Cache-Control", "private, no-store")
+    return res.sendFile(filepath, (error) => { if (error) next(error) })
+  } catch (error) { return next(error) }
 })
 
 router.get("/knowledge-maps", async (req, res, next) => {
@@ -726,6 +758,37 @@ router.put("/teacher/lessons/:id", async (req, res, next) => {
     await client.query("COMMIT")
     res.json({ lesson: { id: lesson.id, slug: lesson.slug } })
   } catch (error) { await client.query("ROLLBACK"); res.status(400).json({ error: error.message || "Không thể cập nhật bài học." }) } finally { client.release() }
+})
+
+router.post("/teacher/lessons/:id/cover", parseCoverUpload, async (req, res, next) => {
+  if (!req.file) return res.status(400).json({ error: "Chọn ảnh JPG, PNG hoặc WebP dung lượng tối đa 8 MB." })
+  try {
+    const previous = await pool.query("SELECT cover_image FROM lessons WHERE id = $1", [req.params.id])
+    if (!previous.rows[0]) { fs.unlinkSync(req.file.path); return res.status(404).json({ error: "Không tìm thấy bài học." }) }
+    const { rows } = await pool.query("UPDATE lessons SET cover_image = $1, updated_by = $2, updated_at = NOW() WHERE id = $3 RETURNING cover_image, slug", [req.file.filename, req.session.user.id, req.params.id])
+    if (!rows[0]) { fs.unlinkSync(req.file.path); return res.status(404).json({ error: "Không tìm thấy bài học." }) }
+    if (previous.rows[0].cover_image) {
+      const previousPath = path.join(uploadsDir, path.basename(previous.rows[0].cover_image))
+      if (fs.existsSync(previousPath)) fs.unlinkSync(previousPath)
+    }
+    return res.json({ coverUrl: `/api/learning/lessons/${rows[0].slug}/cover` })
+  } catch (error) {
+    if (fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path)
+    return next(error)
+  }
+})
+
+router.delete("/teacher/lessons/:id/cover", async (req, res, next) => {
+  try {
+    const previous = await pool.query("SELECT cover_image FROM lessons WHERE id = $1", [req.params.id])
+    if (!previous.rows[0]) return res.status(404).json({ error: "Không tìm thấy bài học." })
+    await pool.query("UPDATE lessons SET cover_image = NULL, updated_by = $1, updated_at = NOW() WHERE id = $2", [req.session.user.id, req.params.id])
+    if (previous.rows[0].cover_image) {
+      const filepath = path.join(uploadsDir, path.basename(previous.rows[0].cover_image))
+      if (fs.existsSync(filepath)) fs.unlinkSync(filepath)
+    }
+    return res.status(204).end()
+  } catch (error) { return next(error) }
 })
 
 router.post("/teacher/lessons/:id/archive", async (req, res, next) => {

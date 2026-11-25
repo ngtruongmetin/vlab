@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS lessons (
 );
 
 CREATE INDEX IF NOT EXISTS lessons_browse_idx ON lessons (status, visibility, grade, updated_at DESC);
+ALTER TABLE lessons ADD COLUMN IF NOT EXISTS cover_image VARCHAR(255);
 
 CREATE TABLE IF NOT EXISTS lesson_class_scopes (
   lesson_id BIGINT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,

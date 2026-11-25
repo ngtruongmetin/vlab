@@ -18,6 +18,7 @@ export type KnowledgeLesson = { id: number; slug: string; title: string; summary
 export type LearningModuleFeatures = { writingWorkshop: boolean; playground: boolean; knowledgeMaps: boolean }
 export type Lesson = {
   id: number; slug: string; title: string; summary: string; objectives: string; contentHtml?: string; grade: number | null
+  coverUrl?: string | null
   status: "draft" | "published" | "archived"; visibility: "public" | "authenticated" | "grade_or_class" | "teacher_only"
   group: { id: number; name: string } | null; topic: { id: number; name: string } | null; author: string; updatedAt: string; publishedAt: string | null; resourceCount?: number; classIds?: number[]; resources?: Resource[]; objectivesList?: Objective[]
 }
@@ -32,6 +33,8 @@ export const learningApi = {
   catalog: async () => (await api.get<{ categories: Category[] }>("/learning/catalog")).data,
   lessons: async (params: Record<string, string | number | undefined>) => (await api.get<{ lessons: Lesson[] }>("/learning/lessons", { params })).data,
   lesson: async (slug: string) => (await api.get<{ lesson: Lesson }>(`/learning/lessons/${slug}`)).data,
+  uploadLessonCover: async (id: number, file: File) => { const form = new FormData(); form.append("cover", file); return (await api.post<{ coverUrl: string }>(`/learning/teacher/lessons/${id}/cover`, form)).data },
+  deleteLessonCover: (id: number) => api.delete(`/learning/teacher/lessons/${id}/cover`),
   knowledgeMaps: async () => (await api.get<{ lessons: KnowledgeLesson[] }>("/learning/knowledge-maps")).data,
   knowledgeMap: async (slug: string) => (await api.get<{ map: KnowledgeMap; lesson: { id: number; slug: string; title: string } }>(`/learning/lessons/${slug}/knowledge-map`)).data,
   teacherKnowledgeMaps: async () => (await api.get<{ lessons: KnowledgeLesson[] }>("/learning/teacher/knowledge-maps")).data,

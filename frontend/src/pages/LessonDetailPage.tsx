@@ -17,6 +17,7 @@ import {
 } from "../api/learning"
 import { recordLearningVisit } from "../utils/learningHistory"
 import { useFeatureFlags } from "../features/useFeatureFlags"
+import { fallbackLessonCover } from "../utils/lessonCover"
 
 export function LessonDetailPage() {
   const { slug = "" } = useParams()
@@ -87,6 +88,10 @@ export function LessonDetailPage() {
       <Link className="back-link" to="/hoc-van">
         <ArrowLeft size={18} /> Tất cả bài học
       </Link>
+      <figure className="lesson-detail-cover">
+        <img src={lesson.coverUrl || fallbackLessonCover(lesson)} alt={`Ảnh bìa bài ${lesson.title}`} />
+        <figcaption>{lesson.topic?.name || lesson.group?.name || "Học Văn"}</figcaption>
+      </figure>
       <header className="lesson-header max-w-4xl">
         <div className="flex flex-wrap gap-2">
           <span className="lesson-tag">
