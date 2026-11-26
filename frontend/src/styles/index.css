@@ -28,6 +28,17 @@
   .page-status { @apply grid min-h-[70dvh] place-items-center px-4 text-center text-ink/65; }
   .paper-panel { @apply border border-ink/15 bg-white; border-radius: 6px; }
   .selector-label { @apply relative mt-5 block text-sm font-semibold text-ink; } .selector-root { @apply relative mt-2; } .selector-trigger { @apply flex w-full items-center justify-between gap-3 border border-ink/20 bg-white px-4 py-3 text-left text-base font-medium text-ink outline-none transition hover:border-ink/50 focus:border-moss focus:ring-2 focus:ring-moss/20 disabled:cursor-not-allowed disabled:opacity-50; border-radius: 8px; } .selector-trigger svg { @apply shrink-0 text-ink/55; } .selector-placeholder { @apply text-ink/45; } .selector-popover { @apply absolute z-50 mt-2 w-full overflow-hidden border border-ink/15 bg-white shadow-xl; border-radius: 10px; } .selector-search { @apply flex items-center gap-2 border-b border-ink/10 px-3 py-2 text-ink/45 transition hover:border-ink/50 focus-within:border-ink; } .selector-search input { @apply m-0 border-0 p-0 text-sm outline-none ring-0 hover:border-0 focus:border-0; } .selector-options { @apply max-h-64 overflow-y-auto p-1; } .selector-options button { @apply block w-full px-3 py-3 text-left text-sm font-medium text-ink transition hover:bg-moss/10; border-radius: 6px; } .selector-options button.active { @apply bg-moss text-white; } .selector-options p { @apply px-3 py-4 text-sm text-ink/55; }
+  .multi-selector { @apply min-w-0; }
+  .multi-selector-label { @apply block text-sm font-semibold text-ink; }
+  .multi-selector-root { @apply relative mt-2; }
+  .multi-selector-value { @apply block min-w-0 truncate; }
+  .multi-selector-popover { @apply absolute z-50 mt-2 w-full overflow-hidden border border-ink/15 bg-white shadow-xl; border-radius: 8px; }
+  .multi-selector-search { @apply flex items-center gap-2 border-b border-ink/10 px-3 text-ink/45; }
+  .multi-selector-search input { @apply m-0 min-w-0 border-0 bg-transparent px-0 py-3 text-sm shadow-none focus:ring-0; }
+  .multi-selector-options { @apply max-h-64 overflow-y-auto p-1; }
+  .multi-selector-option { @apply flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm font-medium text-ink/75 transition hover:bg-moss/10; border-radius: 4px; }
+  .multi-selector-option input { @apply m-0 size-4 shrink-0 accent-moss; }
+  .multi-selector-options > p { @apply px-3 py-4 text-sm text-ink/55; }
   .catalog-filter { @apply grid gap-x-5 gap-y-4 border-y border-ink/15 py-5 md:grid-cols-2 xl:grid-cols-4; }
   .catalog-filter + * { min-width: 0; }
   .catalog-filter label { @apply mt-0; }
@@ -40,7 +51,8 @@
   .lesson-card-cover { @apply aspect-[16/10] w-full object-cover; }
   .lesson-card-copy { @apply flex flex-1 flex-col p-4 sm:p-5; }
   .lesson-card-top, .lesson-card-bottom { @apply flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-moss; }
-  .lesson-card-top span { @apply border border-moss/25 px-2 py-1; border-radius: 2px; }
+  .lesson-card-taxonomy { @apply flex flex-wrap gap-1.5; }
+  .lesson-card-taxonomy span { @apply border border-moss/20 bg-moss/5 px-2 py-1 text-[11px] font-semibold text-moss; border-radius: 2px; }
   .lesson-card h2 { @apply mt-4 font-serif text-2xl font-semibold leading-tight text-ink; text-wrap: balance; } .lesson-card:hover h2 { @apply text-terracotta; }
   .lesson-card p { @apply mt-3 min-h-14 leading-7 text-ink/70; }
   .lesson-card-bottom { @apply mt-6 border-t border-ink/10 pt-4 text-ink/60; }
@@ -52,13 +64,14 @@
   .back-link { @apply inline-flex items-center gap-2 text-sm font-semibold text-moss transition hover:text-terracotta; }
   .lesson-detail-layout { @apply mt-6 grid gap-8; }
   .lesson-main-column, .lesson-objectives-sidebar, .lesson-discussion-sidebar { @apply min-w-0; }
-  .lesson-header { @apply mt-5 border-b border-ink/15 py-5 md:py-7; }
-  .lesson-header h1 { @apply mt-5 font-serif text-4xl font-semibold leading-tight text-ink md:text-6xl; text-wrap: balance; }
-  .lesson-header p { @apply mt-5 max-w-2xl text-lg leading-8 text-ink/70; }
+  .lesson-header { @apply mt-5 border-b border-ink/15 py-5 text-center md:py-7; }
+  .lesson-header h1 { @apply mt-0 font-serif text-4xl font-semibold leading-tight text-ink md:text-6xl; text-wrap: balance; }
+  .lesson-header p { @apply mt-4 w-full text-lg leading-8 text-ink/70; }
   .lesson-header small { @apply mt-4 block text-sm text-ink/55; }
   .lesson-detail-cover { @apply relative m-0 aspect-[16/8] w-full overflow-hidden bg-ink/5; border-radius: 5px; }
   .lesson-detail-cover img { @apply size-full object-cover; }
-  .lesson-detail-cover figcaption { @apply absolute bottom-4 left-4 bg-white/90 px-3 py-1.5 text-xs font-semibold text-moss; }
+  .lesson-cover-labels { @apply absolute bottom-4 left-4 z-10 flex max-w-[calc(100%-2rem)] flex-wrap gap-2; }
+  .lesson-cover-labels span { @apply border border-white/75 bg-white/90 px-2.5 py-1.5 text-xs font-semibold text-moss; border-radius: 3px; }
   .lesson-tag { @apply border border-moss/25 bg-moss/5 px-3 py-1.5 text-xs font-semibold text-moss; border-radius: 2px; }
   .lesson-objectives { @apply mt-6 flex gap-4 border-l-4 border-terracotta bg-white p-6; border-radius: 4px; }
   .lesson-objectives-sidebar .lesson-objectives { @apply mt-0 gap-3 p-4; }
@@ -200,6 +213,9 @@
   .home-lessons { @apply border-y border-ink/10 bg-white; }
   .home-lesson-grid { @apply mt-8 grid gap-4; }
   .home-lesson { @apply relative grid min-h-56 overflow-hidden border border-ink/10 bg-[#f6f5f0] transition hover:-translate-y-0.5 hover:border-terracotta; grid-template-columns: minmax(15rem, .72fr) minmax(0, 1fr); border-radius: 4px; }
+  .home-lesson-locked { @apply flex min-h-32 flex-col justify-center gap-4 p-5 text-ink hover:bg-white; }
+  .home-lesson-locked h3 { @apply m-0 max-w-full; }
+  .home-lesson-lock { @apply inline-flex items-center gap-2 text-xs font-semibold text-terracotta; }
   .home-lesson-cover { @apply h-full min-h-56 w-full object-cover; }
   .home-lesson-copy { @apply relative flex flex-1 flex-col p-5; }
   .home-lesson-index { @apply absolute right-5 top-3 font-serif text-4xl font-semibold text-moss/15; }

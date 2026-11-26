@@ -129,16 +129,13 @@ export function LessonDetailPage() {
         <main className="lesson-main-column">
           <figure className="lesson-detail-cover">
             <img src={lesson.coverUrl || fallbackLessonCover(lesson)} alt={`Ảnh bìa bài ${lesson.title}`} />
-            <figcaption>{lesson.topic?.name || lesson.group?.name || "Học Văn"}</figcaption>
+            <figcaption className="lesson-cover-labels">
+              <span>{lesson.grade ? `Lớp ${lesson.grade}` : "Liên khối"}</span>
+              {(lesson.groups || (lesson.group ? [lesson.group] : [])).map((group) => <span key={`group-${group.id}`}>{group.name}</span>)}
+              {(lesson.topics || (lesson.topic ? [lesson.topic] : [])).map((topic) => <span key={`topic-${topic.id}`}>{topic.name}</span>)}
+            </figcaption>
           </figure>
           <header className="lesson-header">
-            <div className="flex flex-wrap gap-2">
-              <span className="lesson-tag">
-                {lesson.grade ? "Lớp " + lesson.grade : "Liên khối"}
-              </span>
-              {lesson.group && <span className="lesson-tag">{lesson.group.name}</span>}
-              {lesson.topic && <span className="lesson-tag">{lesson.topic.name}</span>}
-            </div>
             <h1>{lesson.title}</h1>
             {lesson.summary && <p>{lesson.summary}</p>}
             <small>Cập nhật bởi {lesson.author}</small>

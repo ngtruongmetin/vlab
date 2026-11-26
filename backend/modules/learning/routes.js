@@ -38,9 +38,31 @@ const allowedMimeTypes = new Set([
   "image/webp",
 ])
 
+function normalizeOriginalFilename(filename) {
+  if (typeof filename !== "string") return ""
+  const looksMojibaked = /(?:Ã.|Â.|Ä.|Æ.|áº|á»|â€)/.test(filename)
+  let decoded = ""
+  if (looksMojibaked) {
+    const windows1252 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008DŽ\u008F\u0090‘’“”•–—˜™š›œ\u009DžŸ"
+    const bytes = []
+    for (const character of filename) {
+      const code = character.codePointAt(0)
+      const specialIndex = code > 0xff ? windows1252.indexOf(character) : -1
+      const mapped = code <= 0xff ? code : specialIndex < 0 ? -1 : specialIndex + 0x80
+      if (mapped < 0) { bytes.length = 0; break }
+      bytes.push(mapped)
+    }
+    if (bytes.length) {
+      try { decoded = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bytes)) } catch {}
+    }
+  }
+  const normalized = decoded ? decoded : filename
+  return path.basename(normalized.replace(/\\/g, "/")).replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 255)
+}
+
 const storage = multer.diskStorage({
   destination: uploadsDir,
-  filename: (_req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
+  filename: (_req, file, callback) => callback(null, `${crypto.randomUUID()}${path.extname(normalizeOriginalFilename(file.originalname)).toLowerCase()}`),
 })
 
 const upload = multer({
@@ -95,6 +117,8 @@ function cleanHtml(value) {
 }
 
 function lessonDto(row, detail = false) {
+  const groups = Array.isArray(row.lesson_groups) ? row.lesson_groups : row.group_name ? [{ id: row.group_id, kind: "group", name: row.group_name }] : []
+  const topics = Array.isArray(row.lesson_topics) ? row.lesson_topics : row.topic_name ? [{ id: row.topic_id, kind: "topic", name: row.topic_name }] : []
   const lesson = {
     id: row.id,
     slug: row.slug,
@@ -105,8 +129,10 @@ function lessonDto(row, detail = false) {
     grade: row.grade,
     status: row.status,
     visibility: row.visibility,
-    group: row.group_name ? { id: row.group_id, name: row.group_name } : null,
-    topic: row.topic_name ? { id: row.topic_id, name: row.topic_name } : null,
+    groups,
+    topics,
+    group: groups[0] || null,
+    topic: topics[0] || null,
     author: row.author_name,
     updatedAt: row.updated_at,
     publishedAt: row.published_at,
@@ -114,6 +140,18 @@ function lessonDto(row, detail = false) {
   }
   if (detail) lesson.contentHtml = row.content_html
   return lesson
+}
+
+const lessonCategoryAggregates = `
+  (SELECT COALESCE(json_agg(json_build_object('id', c.id, 'kind', c.kind, 'name', c.name) ORDER BY c.name), '[]'::json)
+   FROM lesson_categories lc JOIN learning_categories c ON c.id = lc.category_id
+   WHERE lc.lesson_id = l.id AND c.kind = 'group') AS lesson_groups,
+  (SELECT COALESCE(json_agg(json_build_object('id', c.id, 'kind', c.kind, 'name', c.name) ORDER BY c.name), '[]'::json)
+   FROM lesson_categories lc JOIN learning_categories c ON c.id = lc.category_id
+   WHERE lc.lesson_id = l.id AND c.kind = 'topic') AS lesson_topics,`
+
+function resourceFilenameDto(resource) {
+  return { ...resource, original_filename: normalizeOriginalFilename(resource.original_filename) }
 }
 
 function cleanText(value, maxLength = 2000) {
@@ -260,7 +298,7 @@ async function userCanAccessLesson(user, lesson) {
 
 async function fetchLesson(where, value) {
   const { rows } = await pool.query(
-    `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
+    `SELECT l.*, ${lessonCategoryAggregates} g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
       (SELECT COUNT(DISTINCT r.id) FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = l.id OR rl.lesson_id = l.id) AND r.archived_at IS NULL) AS resource_count
      FROM lessons l
      LEFT JOIN learning_categories g ON g.id = l.group_id
@@ -285,6 +323,27 @@ async function validateScope(client, visibility, grade, classIds) {
   return ids
 }
 
+async function validateLessonCategories(client, groupIds, topicIds) {
+  const requested = [...groupIds.map((id) => ({ id, kind: "group" })), ...topicIds.map((id) => ({ id, kind: "topic" }))]
+  const ids = [...new Set(requested.map((item) => item.id))]
+  if (ids.length !== requested.length) throw new Error("Không thể chọn một danh mục cho cả nhóm kiến thức và chủ đề.")
+  if (!ids.length) return
+  const { rows } = await client.query("SELECT id, kind FROM learning_categories WHERE id = ANY($1::bigint[])", [ids])
+  const found = new Map(rows.map((row) => [Number(row.id), row.kind]))
+  if (requested.some((item) => found.get(item.id) !== item.kind)) throw new Error("Một hoặc nhiều nhóm kiến thức/chủ đề không hợp lệ.")
+}
+
+async function saveLessonCategories(client, lessonId, groupIds, topicIds) {
+  await client.query("DELETE FROM lesson_categories WHERE lesson_id = $1", [lessonId])
+  const ids = [...groupIds, ...topicIds]
+  if (ids.length) {
+    await client.query(
+      "INSERT INTO lesson_categories (lesson_id, category_id) SELECT $1, unnest($2::bigint[]) ON CONFLICT DO NOTHING",
+      [lessonId, ids]
+    )
+  }
+}
+
 async function saveLesson(client, payload, user, id) {
   const title = typeof payload.title === "string" ? payload.title.trim() : ""
   if (!title) throw new Error("Tiêu đề bài học là bắt buộc.")
@@ -292,6 +351,9 @@ async function saveLesson(client, payload, user, id) {
   const visibility = payload.visibility || "public"
   const grade = payload.grade === null || payload.grade === "" ? null : Number(payload.grade)
   const classIds = await validateScope(client, visibility, grade, payload.classIds)
+  const groupIds = [...new Set((Array.isArray(payload.groupIds) ? payload.groupIds : payload.groupId ? [payload.groupId] : []).map(Number).filter(Number.isSafeInteger))]
+  const topicIds = [...new Set((Array.isArray(payload.topicIds) ? payload.topicIds : payload.topicId ? [payload.topicId] : []).map(Number).filter(Number.isSafeInteger))]
+  await validateLessonCategories(client, groupIds, topicIds)
   const slugBase = slugify(payload.slug || title) || "bai-hoc"
   const slug = id ? payload.slug || slugBase : `${slugBase}-${crypto.randomUUID().slice(0, 8)}`
   const objectiveItems = (Array.isArray(payload.objectives) ? payload.objectives : String(payload.objectives || "").split(/\n+/))
@@ -308,8 +370,8 @@ async function saveLesson(client, payload, user, id) {
     objectiveText,
     contentHtml,
     grade,
-    payload.groupId || null,
-    payload.topicId || null,
+    groupIds[0] || null,
+    topicIds[0] || null,
     status,
     visibility,
     user.id,
@@ -333,6 +395,7 @@ async function saveLesson(client, payload, user, id) {
     lesson = rows[0]
   }
   if (!lesson) throw new Error("Không tìm thấy bài học.")
+  await saveLessonCategories(client, lesson.id, groupIds, topicIds)
   await client.query("DELETE FROM lesson_class_scopes WHERE lesson_id = $1", [lesson.id])
   for (const classId of classIds) await client.query("INSERT INTO lesson_class_scopes (lesson_id, class_id) VALUES ($1, $2)", [lesson.id, classId])
   await client.query("DELETE FROM lesson_objectives WHERE lesson_id = $1", [lesson.id])
@@ -369,10 +432,10 @@ router.get("/lessons", async (req, res, next) => {
     const params = [`%${String(q).trim()}%`]
     let where = "WHERE (l.title ILIKE $1 OR l.summary ILIKE $1)"
     if (grade) { params.push(Number(grade)); where += ` AND l.grade = $${params.length}` }
-    if (groupId) { params.push(Number(groupId)); where += ` AND l.group_id = $${params.length}` }
-    if (topicId) { params.push(Number(topicId)); where += ` AND l.topic_id = $${params.length}` }
+    if (groupId) { params.push(Number(groupId)); where += ` AND EXISTS (SELECT 1 FROM lesson_categories lc JOIN learning_categories c ON c.id = lc.category_id WHERE lc.lesson_id = l.id AND c.kind = 'group' AND c.id = $${params.length})` }
+    if (topicId) { params.push(Number(topicId)); where += ` AND EXISTS (SELECT 1 FROM lesson_categories lc JOIN learning_categories c ON c.id = lc.category_id WHERE lc.lesson_id = l.id AND c.kind = 'topic' AND c.id = $${params.length})` }
     const { rows } = await pool.query(
-      `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
+      `SELECT l.*, ${lessonCategoryAggregates} g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
        (SELECT COUNT(DISTINCT r.id) FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = l.id OR rl.lesson_id = l.id) AND r.archived_at IS NULL) AS resource_count
        FROM lessons l LEFT JOIN learning_categories g ON g.id = l.group_id
        LEFT JOIN learning_categories t ON t.id = l.topic_id LEFT JOIN accounts a ON a.id = l.created_by
@@ -381,6 +444,16 @@ router.get("/lessons", async (req, res, next) => {
     const visible = []
     for (const row of rows) if (await userCanAccessLesson(learnerViewUser(req.session.user), row)) visible.push(lessonDto(row))
     res.json({ lessons: visible })
+  } catch (error) { next(error) }
+})
+
+router.get("/lesson-teasers", async (req, res, next) => {
+  if (req.session.user) return res.json({ lessons: [] })
+  try {
+    const { rows } = await pool.query(
+      "SELECT slug, title, published_at FROM lessons WHERE status = 'published' AND visibility = 'authenticated' ORDER BY published_at DESC NULLS LAST, updated_at DESC LIMIT 100"
+    )
+    res.json({ lessons: rows.map((row) => ({ slug: row.slug, title: row.title, publishedAt: row.published_at })) })
   } catch (error) { next(error) }
 })
 
@@ -397,7 +470,7 @@ router.get("/lessons/:slug", async (req, res, next) => {
       ? (await pool.query("SELECT objective_id FROM lesson_objective_progress WHERE student_id = $1 AND objective_id = ANY($2::bigint[])", [req.session.user.id, objectives.map((item) => item.id)])).rows.map((item) => item.objective_id)
       : []
     const { rows: scopeRows } = await pool.query("SELECT class_id FROM lesson_class_scopes WHERE lesson_id = $1", [lesson.id])
-    res.json({ lesson: { ...lessonDto(lesson, true), classIds: scopeRows.map((row) => row.class_id), resources, objectivesList: objectives.map((item) => ({ ...item, completed: completedObjectiveIds.includes(item.id) })) } })
+    res.json({ lesson: { ...lessonDto(lesson, true), classIds: scopeRows.map((row) => row.class_id), resources: resources.map(resourceFilenameDto), objectivesList: objectives.map((item) => ({ ...item, completed: completedObjectiveIds.includes(item.id) })) } })
   } catch (error) { next(error) }
 })
 
@@ -421,6 +494,7 @@ router.get("/knowledge-maps", async (req, res, next) => {
     await ensureMissingKnowledgeMaps({ publishedOnly: true })
     const { rows } = await pool.query(
       `SELECT l.id, l.slug, l.title, l.summary, l.grade, l.status, l.visibility, l.updated_at,
+        ${lessonCategoryAggregates}
         g.name AS group_name, m.updated_at AS map_updated_at
        FROM lessons l JOIN lesson_knowledge_maps m ON m.lesson_id = l.id
        LEFT JOIN learning_categories g ON g.id = l.group_id
@@ -429,7 +503,7 @@ router.get("/knowledge-maps", async (req, res, next) => {
     const visible = []
     for (const row of rows) if (await userCanAccessLesson(learnerViewUser(req.session.user), row)) visible.push({
       id: row.id, slug: row.slug, title: row.title, summary: row.summary, grade: row.grade,
-      group: row.group_name, updatedAt: row.map_updated_at,
+      groups: row.lesson_groups, group: row.lesson_groups[0]?.name || row.group_name, updatedAt: row.map_updated_at,
     })
     res.json({ lessons: visible })
   } catch (error) { next(error) }
@@ -456,8 +530,8 @@ router.get("/resources", async (req, res, next) => {
     const params = [`%${String(q).trim()}%`]
     let where = "WHERE (r.title ILIKE $1 OR r.description ILIKE $1 OR l.title ILIKE $1)"
     if (grade) { params.push(Number(grade)); where += ` AND l.grade = $${params.length}` }
-    if (groupId) { params.push(Number(groupId)); where += ` AND l.group_id = $${params.length}` }
-    if (topicId) { params.push(Number(topicId)); where += ` AND l.topic_id = $${params.length}` }
+    if (groupId) { params.push(Number(groupId)); where += ` AND EXISTS (SELECT 1 FROM lesson_categories lc JOIN learning_categories c ON c.id = lc.category_id WHERE lc.lesson_id = l.id AND c.kind = 'group' AND c.id = $${params.length})` }
+    if (topicId) { params.push(Number(topicId)); where += ` AND EXISTS (SELECT 1 FROM lesson_categories lc JOIN learning_categories c ON c.id = lc.category_id WHERE lc.lesson_id = l.id AND c.kind = 'topic' AND c.id = $${params.length})` }
     if (["file", "link"].includes(kind)) { params.push(kind); where += ` AND r.kind = $${params.length}` }
     const { rows } = await pool.query(
       `SELECT r.id, r.title, r.description, r.kind, r.original_filename, r.external_url, r.created_at,
@@ -469,7 +543,7 @@ router.get("/resources", async (req, res, next) => {
     )
     const visible = []
     for (const row of rows) if (await userCanAccessLesson(learnerViewUser(req.session.user), row)) visible.push({
-      id: row.id, title: row.title, description: row.description, kind: row.kind, original_filename: row.original_filename,
+      id: row.id, title: row.title, description: row.description, kind: row.kind, original_filename: normalizeOriginalFilename(row.original_filename),
       external_url: row.external_url, created_at: row.created_at, lesson: { id: row.lesson_id, slug: row.lesson_slug, title: row.lesson_title, grade: row.grade, group: row.group_name },
     })
     res.json({ resources: visible })
@@ -620,7 +694,7 @@ router.get("/resources/:id/download", async (req, res, next) => {
     let resource = null
     for (const candidate of rows) if (candidate.kind === "file" && await userCanAccessLesson(learnerViewUser(req.session.user), candidate)) { resource = candidate; break }
     if (!resource || resource.kind !== "file" || !(await userCanAccessLesson(learnerViewUser(req.session.user), resource))) return res.status(404).json({ error: "Không tìm thấy học liệu." })
-    return res.download(path.join(uploadsDir, resource.storage_filename), resource.original_filename)
+    return res.download(path.join(uploadsDir, resource.storage_filename), normalizeOriginalFilename(resource.original_filename))
   } catch (error) { return next(error) }
 })
 
@@ -632,6 +706,7 @@ router.get("/teacher/knowledge-maps", async (_req, res, next) => {
     await ensureMissingKnowledgeMaps()
     const { rows } = await pool.query(
       `SELECT l.id, l.slug, l.title, l.summary, l.grade, l.status,
+        ${lessonCategoryAggregates}
         (m.lesson_id IS NOT NULL) AS has_map
        FROM lessons l LEFT JOIN lesson_knowledge_maps m ON m.lesson_id = l.id
        WHERE l.status <> 'archived' ORDER BY l.updated_at DESC`
@@ -721,7 +796,7 @@ router.put("/teacher/comments/:id/status", async (req, res, next) => {
 router.get("/teacher/lessons", async (_req, res, next) => {
   try {
     const { rows } = await pool.query(
-       `SELECT l.*, g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
+       `SELECT l.*, ${lessonCategoryAggregates} g.name AS group_name, t.name AS topic_name, a.display_name AS author_name,
         (SELECT COUNT(DISTINCT r.id) FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = l.id OR rl.lesson_id = l.id) AND r.archived_at IS NULL) AS resource_count
        FROM lessons l LEFT JOIN learning_categories g ON g.id = l.group_id LEFT JOIN learning_categories t ON t.id = l.topic_id
        LEFT JOIN accounts a ON a.id = l.created_by ORDER BY l.updated_at DESC`
@@ -736,7 +811,7 @@ router.get("/teacher/lessons/:id", async (req, res, next) => {
     if (!lesson) return res.status(404).json({ error: "Không tìm thấy bài học." })
     const { rows: resources } = await pool.query("SELECT DISTINCT r.id, r.title, r.description, r.kind, r.original_filename, r.external_url, r.created_at FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id WHERE (r.lesson_id = $1 OR rl.lesson_id = $1) AND r.archived_at IS NULL ORDER BY r.created_at", [lesson.id])
     const { rows: scopes } = await pool.query("SELECT class_id FROM lesson_class_scopes WHERE lesson_id = $1", [lesson.id])
-    res.json({ lesson: { ...lessonDto(lesson, true), classIds: scopes.map((item) => item.class_id), resources } })
+    res.json({ lesson: { ...lessonDto(lesson, true), classIds: scopes.map((item) => item.class_id), resources: resources.map(resourceFilenameDto) } })
   } catch (error) { next(error) }
 })
 
@@ -812,14 +887,15 @@ router.post("/teacher/lessons/:id/resources/file", upload.single("file"), async 
     if (!req.file) return res.status(400).json({ error: "Chỉ chấp nhận PDF, DOCX, PPTX hoặc ảnh dưới 512 MB." })
     const { rowCount } = await pool.query("SELECT 1 FROM lessons WHERE id = $1", [req.params.id])
     if (!rowCount) { fs.unlinkSync(req.file.path); return res.status(404).json({ error: "Không tìm thấy bài học." }) }
-    const title = String(req.body.title || req.file.originalname).trim()
+    const originalFilename = normalizeOriginalFilename(req.file.originalname)
+    const title = String(req.body.title || originalFilename).trim()
     const { rows } = await pool.query(
       `INSERT INTO resources (lesson_id, title, description, kind, original_filename, storage_filename, mime_type, size_bytes, created_by)
-       VALUES ($1,$2,$3,'file',$4,$5,$6,$7,$8) RETURNING id, title`,
-      [req.params.id, title, String(req.body.description || ""), req.file.originalname, req.file.filename, req.file.mimetype, req.file.size, req.session.user.id]
+       VALUES ($1,$2,$3,'file',$4,$5,$6,$7,$8) RETURNING id, title, original_filename`,
+      [req.params.id, title, String(req.body.description || ""), originalFilename, req.file.filename, req.file.mimetype, req.file.size, req.session.user.id]
     )
     await pool.query("INSERT INTO resource_lessons (resource_id, lesson_id) VALUES ($1,$2) ON CONFLICT DO NOTHING", [rows[0].id, req.params.id])
-    return res.status(201).json({ resource: rows[0] })
+    return res.status(201).json({ resource: resourceFilenameDto(rows[0]) })
   } catch (error) { return next(error) }
 })
 
@@ -840,7 +916,7 @@ router.get("/teacher/resources", async (req, res, next) => {
   try {
     const archived = req.query.archived === "true"
     const { rows } = await pool.query(`SELECT r.*, COALESCE(json_agg(json_build_object('id', l.id, 'slug', l.slug, 'title', l.title, 'grade', l.grade, 'group', g.name)) FILTER (WHERE l.id IS NOT NULL), '[]') AS lessons FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id LEFT JOIN lessons l ON l.id = rl.lesson_id LEFT JOIN learning_categories g ON g.id = l.group_id WHERE r.archived_at IS ${archived ? "NOT NULL" : "NULL"} GROUP BY r.id ORDER BY r.created_at DESC`)
-    res.json({ resources: rows })
+    res.json({ resources: rows.map((resource) => ({ ...resourceFilenameDto(resource), lessons: resource.lessons.map((lesson) => ({ ...lesson, group: lesson.group })) })) })
   } catch (error) { next(error) }
 })
 
@@ -849,7 +925,7 @@ router.post("/teacher/resources/link", async (req, res, next) => {
 })
 
 router.post("/teacher/resources/file", upload.single("file"), async (req, res, next) => {
-  try { if (!req.file) return res.status(400).json({ error: "Cần chọn file học liệu." }); const { rows } = await pool.query("INSERT INTO resources (lesson_id, title, description, kind, original_filename, storage_filename, mime_type, size_bytes, created_by) VALUES (NULL,$1,$2,'file',$3,$4,$5,$6,$7) RETURNING *", [String(req.body.title || req.file.originalname).trim(), String(req.body.description || ""), req.file.originalname, req.file.filename, req.file.mimetype, req.file.size, req.session.user.id]); res.status(201).json({ resource: rows[0] }) } catch (error) { if (req.file?.path) fs.unlink(req.file.path, () => {}); next(error) }
+  try { if (!req.file) return res.status(400).json({ error: "Cần chọn file học liệu." }); const originalFilename = normalizeOriginalFilename(req.file.originalname); const { rows } = await pool.query("INSERT INTO resources (lesson_id, title, description, kind, original_filename, storage_filename, mime_type, size_bytes, created_by) VALUES (NULL,$1,$2,'file',$3,$4,$5,$6,$7) RETURNING *", [String(req.body.title || originalFilename).trim(), String(req.body.description || ""), originalFilename, req.file.filename, req.file.mimetype, req.file.size, req.session.user.id]); res.status(201).json({ resource: resourceFilenameDto(rows[0]) }) } catch (error) { if (req.file?.path) fs.unlink(req.file.path, () => {}); next(error) }
 })
 
 router.delete("/teacher/resources/:id", async (req, res, next) => {

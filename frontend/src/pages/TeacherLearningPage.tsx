@@ -17,6 +17,7 @@ import {
   type Resource,
 } from "../api/learning"
 import { FilePicker } from "../components/FilePicker"
+import { MultiSelector } from "../components/MultiSelector"
 import { RichTextEditor } from "../components/RichTextEditor"
 import { Selector } from "../components/Selector"
 import { TeacherShell } from "../components/TeacherShell"
@@ -28,12 +29,20 @@ const emptyLesson = (): LessonPayload => ({
   objectives: "",
   contentHtml: "<p></p>",
   grade: null,
-  groupId: null,
-  topicId: null,
+  groupIds: [],
+  topicIds: [],
   status: "draft",
   visibility: "public",
   classIds: [],
 })
+
+function mergeCategoryOptions(categories: Category[], assigned: Category[], kind: Category["kind"]) {
+  const options = categories.filter((category) => category.kind === kind)
+  for (const category of assigned) {
+    if (category.kind === kind && !options.some((option) => option.id === category.id)) options.push(category)
+  }
+  return options
+}
 
 export function TeacherLearningPage() {
   const [tab, setTab] = useState<Tab>("lessons")
@@ -333,8 +342,8 @@ function LessonEditor({
           objectives: lesson.objectives,
           contentHtml: lesson.contentHtml || "<p></p>",
           grade: lesson.grade,
-          groupId: lesson.group?.id || null,
-          topicId: lesson.topic?.id || null,
+          groupIds: lesson.groups?.map((item) => item.id) || (lesson.group ? [lesson.group.id] : []),
+          topicIds: lesson.topics?.map((item) => item.id) || (lesson.topic ? [lesson.topic.id] : []),
           status: lesson.status,
           visibility: lesson.visibility,
           classIds: lesson.classIds || [],
@@ -373,6 +382,8 @@ function LessonEditor({
     () => classes.filter((item) => item.grade === form.grade),
     [classes, form.grade]
   )
+  const groupOptions = useMemo(() => mergeCategoryOptions(categories, lesson?.groups || (lesson?.group ? [lesson.group] : []), "group"), [categories, lesson])
+  const topicOptions = useMemo(() => mergeCategoryOptions(categories, lesson?.topics || (lesson?.topic ? [lesson.topic] : []), "topic"), [categories, lesson])
   const save = async (event: FormEvent) => {
     event.preventDefault()
     setSaving(true)
@@ -498,22 +509,8 @@ function LessonEditor({
             rows={3}
           />
         </label>
-        <Selector
-          label="Nhóm kiến thức"
-          value={form.groupId || ""}
-          onChange={(value) => update("groupId", value ? Number(value) : null)}
-          options={categories
-            .filter((item) => item.kind === "group")
-            .map((item) => ({ value: item.id, label: item.name }))}
-        />
-        <Selector
-          label="Chủ đề"
-          value={form.topicId || ""}
-          onChange={(value) => update("topicId", value ? Number(value) : null)}
-          options={categories
-            .filter((item) => item.kind === "topic")
-            .map((item) => ({ value: item.id, label: item.name }))}
-        />
+        <MultiSelector label="Nhóm kiến thức" values={form.groupIds} onChange={(value) => update("groupIds", value)} options={groupOptions.map((item) => ({ value: item.id, label: item.name }))} placeholder="Chọn một hoặc nhiều nhóm" />
+        <MultiSelector label="Chủ đề" values={form.topicIds} onChange={(value) => update("topicIds", value)} options={topicOptions.map((item) => ({ value: item.id, label: item.name }))} placeholder="Chọn một hoặc nhiều chủ đề" />
       </div>
       <section className="cover-editor" aria-labelledby="cover-editor-title">
         <div><h3 id="cover-editor-title">Ảnh bìa bài học</h3><p>Ảnh sẽ tự căn và cắt vừa khung. JPG, PNG hoặc WebP, tối đa 8 MB.</p></div>

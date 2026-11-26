@@ -115,7 +115,7 @@ export function KnowledgeMapsPage() {
       </header>
       {loading ? <div className="page-status">Đang tải danh sách...</div> : error ? <div className="knowledge-empty"><p>{error}</p></div> : filteredLessons.length ? <div className="knowledge-cards">
         {filteredLessons.map((item) => <Link className="knowledge-card" key={item.id} to={`${basePath}/${item.slug}`}>
-          <div className="knowledge-card-meta"><span>{item.grade ? `Lớp ${item.grade}` : "Liên khối"}</span>{item.group && <span>{item.group}</span>}</div>
+          <div className="knowledge-card-meta"><span>{item.grade ? `Lớp ${item.grade}` : "Liên khối"}</span>{(item.groups?.map((group) => group.name) || (item.group ? [item.group] : [])).map((group) => <span key={group}>{group}</span>)}</div>
           <h2>{item.title}</h2>
           <p>{item.summary || "Xem sơ đồ khái niệm được tạo từ bài học."}</p>
           {canEdit && <small>{item.has_map ? "Sơ đồ đã tự sinh" : "Sơ đồ sẽ tự sinh khi mở"}</small>}

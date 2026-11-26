@@ -71,6 +71,19 @@ CREATE TABLE IF NOT EXISTS lessons (
 CREATE INDEX IF NOT EXISTS lessons_browse_idx ON lessons (status, visibility, grade, updated_at DESC);
 ALTER TABLE lessons ADD COLUMN IF NOT EXISTS cover_image VARCHAR(255);
 
+CREATE TABLE IF NOT EXISTS lesson_categories (
+  lesson_id BIGINT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
+  category_id BIGINT NOT NULL REFERENCES learning_categories(id) ON DELETE CASCADE,
+  PRIMARY KEY (lesson_id, category_id)
+);
+CREATE INDEX IF NOT EXISTS lesson_categories_category_idx ON lesson_categories (category_id, lesson_id);
+INSERT INTO lesson_categories (lesson_id, category_id)
+SELECT id, group_id FROM lessons WHERE group_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+INSERT INTO lesson_categories (lesson_id, category_id)
+SELECT id, topic_id FROM lessons WHERE topic_id IS NOT NULL
+ON CONFLICT DO NOTHING;
+
 CREATE TABLE IF NOT EXISTS lesson_class_scopes (
   lesson_id BIGINT NOT NULL REFERENCES lessons(id) ON DELETE CASCADE,
   class_id BIGINT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,

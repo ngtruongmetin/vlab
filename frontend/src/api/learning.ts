@@ -14,15 +14,16 @@ export type WritingCard = { id: number; step: "red" | "yellow" | "blue" | "green
 export type KnowledgeNode = { id: string; label: string; kind: "lesson" | "objective" | "section" | "custom"; parentId: string | null; x: number; y: number }
 export type KnowledgeEdge = { id: string; source: string; target: string }
 export type KnowledgeMap = { nodes: KnowledgeNode[]; edges: KnowledgeEdge[]; generated_at: string; updated_at: string }
-export type KnowledgeLesson = { id: number; slug: string; title: string; summary: string; grade: number | null; group?: string | null; status?: Lesson["status"]; has_map?: boolean; updatedAt?: string }
+export type KnowledgeLesson = { id: number; slug: string; title: string; summary: string; grade: number | null; groups?: Category[]; group?: string | null; status?: Lesson["status"]; has_map?: boolean; updatedAt?: string }
 export type LearningModuleFeatures = { writingWorkshop: boolean; playground: boolean; knowledgeMaps: boolean }
 export type Lesson = {
   id: number; slug: string; title: string; summary: string; objectives: string; contentHtml?: string; grade: number | null
   coverUrl?: string | null
   status: "draft" | "published" | "archived"; visibility: "public" | "authenticated" | "grade_or_class" | "teacher_only"
-  group: { id: number; name: string } | null; topic: { id: number; name: string } | null; author: string; updatedAt: string; publishedAt: string | null; resourceCount?: number; classIds?: number[]; resources?: Resource[]; objectivesList?: Objective[]
+  groups?: Category[]; topics?: Category[]; group: Category | null; topic: Category | null; author: string; updatedAt: string; publishedAt: string | null; resourceCount?: number; classIds?: number[]; resources?: Resource[]; objectivesList?: Objective[]
 }
-export type LessonPayload = { title: string; slug?: string; summary: string; objectives: string; contentHtml: string; grade: number | null; groupId: number | null; topicId: number | null; status: Lesson["status"]; visibility: Lesson["visibility"]; classIds: number[] }
+export type LessonPayload = { title: string; slug?: string; summary: string; objectives: string; contentHtml: string; grade: number | null; groupIds: number[]; topicIds: number[]; status: Lesson["status"]; visibility: Lesson["visibility"]; classIds: number[] }
+export type LessonTeaser = { slug: string; title: string; publishedAt: string | null }
 
 export const learningApi = {
   moduleFeatures: async () => (await api.get<{ features: LearningModuleFeatures }>("/learning/features")).data,
@@ -32,6 +33,7 @@ export const learningApi = {
   updateProfile: async (displayName: string) => (await api.put<{ profile: { displayName: string; username: string } }>("/auth/profile", { displayName })).data,
   catalog: async () => (await api.get<{ categories: Category[] }>("/learning/catalog")).data,
   lessons: async (params: Record<string, string | number | undefined>) => (await api.get<{ lessons: Lesson[] }>("/learning/lessons", { params })).data,
+  lessonTeasers: async () => (await api.get<{ lessons: LessonTeaser[] }>("/learning/lesson-teasers")).data,
   lesson: async (slug: string) => (await api.get<{ lesson: Lesson }>(`/learning/lessons/${slug}`)).data,
   uploadLessonCover: async (id: number, file: File) => { const form = new FormData(); form.append("cover", file); return (await api.post<{ coverUrl: string }>(`/learning/teacher/lessons/${id}/cover`, form)).data },
   deleteLessonCover: (id: number) => api.delete(`/learning/teacher/lessons/${id}/cover`),

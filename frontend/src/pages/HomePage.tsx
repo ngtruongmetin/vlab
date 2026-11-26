@@ -1,14 +1,30 @@
-import { ArrowRight, BookOpenText } from "@phosphor-icons/react"
+import { ArrowRight, BookOpenText, LockKey } from "@phosphor-icons/react"
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { learningApi, type Lesson } from "../api/learning"
+import type { LessonTeaser } from "../api/learning"
+import { useAuth } from "../auth/AuthContext"
 import { fallbackLessonCover } from "../utils/lessonCover"
 
+type HomeLesson = { lesson: Lesson; locked: false } | { lesson: LessonTeaser; locked: true }
+
 export function HomePage() {
-  const [lessons, setLessons] = useState<Lesson[]>([])
+  const [lessons, setLessons] = useState<HomeLesson[]>([])
+  const { user, loading: authLoading } = useAuth()
   useEffect(() => {
-    void learningApi.lessons({}).then((data) => setLessons(data.lessons.slice(0, 3))).catch(() => setLessons([]))
-  }, [])
+    if (authLoading) return
+    void Promise.all([
+      learningApi.lessons({}).then((data) => data.lessons).catch(() => [] as Lesson[]),
+      user ? Promise.resolve([] as LessonTeaser[]) : learningApi.lessonTeasers().then((data) => data.lessons).catch(() => [] as LessonTeaser[]),
+    ]).then(([available, teasers]) => {
+      const combined: HomeLesson[] = [
+        ...available.map((lesson) => ({ lesson, locked: false as const })),
+        ...teasers.map((lesson) => ({ lesson, locked: true as const })),
+      ]
+      combined.sort((a, b) => new Date(b.lesson.publishedAt || 0).getTime() - new Date(a.lesson.publishedAt || 0).getTime())
+      setLessons(combined.slice(0, 3))
+    })
+  }, [authLoading, user])
 
   return <>
     <section className="home-hero">
@@ -30,7 +46,9 @@ export function HomePage() {
     <section className="home-lessons">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:py-16 lg:px-8 lg:py-20">
         <div className="home-section-heading"><div><p className="eyebrow">Không gian học Ngữ văn</p><h2 className="display-title mt-3">Học Văn</h2><p className="mt-3 max-w-xl leading-7 text-ink/65">Đọc tác phẩm, khám phá tiếng Việt và tìm cách diễn đạt suy nghĩ của riêng em.</p></div><Link className="home-text-link" to="/hoc-van">Xem thư viện bài học <ArrowRight size={17} /></Link></div>
-        <div className="home-lesson-grid">{lessons.length ? lessons.map((lesson, index) => <Link key={lesson.id} className="home-lesson" to={`/hoc-van/${lesson.slug}`}>
+        <div className="home-lesson-grid">{lessons.length ? lessons.map(({ lesson, locked }, index) => locked ? <Link key={lesson.slug} className="home-lesson home-lesson-locked" to={`/dang-nhap?returnTo=${encodeURIComponent(`/hoc-van/${lesson.slug}`)}`}>
+          <span className="home-lesson-lock"><LockKey size={18} /> Đăng nhập để xem</span><h3>{lesson.title}</h3>
+        </Link> : <Link key={lesson.slug} className="home-lesson" to={`/hoc-van/${lesson.slug}`}>
           <img className="home-lesson-cover" src={lesson.coverUrl || fallbackLessonCover(lesson)} alt={`Ảnh bìa bài ${lesson.title}`} /><div className="home-lesson-copy"><span className="home-lesson-index">0{index + 1}</span><p className="home-lesson-grade">{lesson.grade ? `Lớp ${lesson.grade}` : "Liên khối"}</p><h3>{lesson.title}</h3>{lesson.summary && <p className="home-lesson-summary">{lesson.summary}</p>}<span className="home-lesson-action">Đọc bài <ArrowRight size={16} /></span></div>
         </Link>) : <div className="home-lessons-empty"><BookOpenText size={25} /><p>Bài học mới sẽ xuất hiện ở đây khi được xuất bản.</p></div>}</div>
       </div>
