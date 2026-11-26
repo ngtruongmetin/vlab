@@ -23,7 +23,7 @@ export type Lesson = {
   groups?: Category[]; topics?: Category[]; group: Category | null; topic: Category | null; author: string; updatedAt: string; publishedAt: string | null; resourceCount?: number; classIds?: number[]; resources?: Resource[]; objectivesList?: Objective[]
 }
 export type LessonPayload = { title: string; slug?: string; summary: string; objectives: string; contentHtml: string; grade: number | null; groupIds: number[]; topicIds: number[]; status: Lesson["status"]; visibility: Lesson["visibility"]; classIds: number[] }
-export type LessonTeaser = { slug: string; title: string; publishedAt: string | null }
+export type LessonTeaser = { id: number; slug: string; title: string; summary: string; grade: number | null; coverUrl: string | null; publishedAt: string | null }
 
 export const learningApi = {
   moduleFeatures: async () => (await api.get<{ features: LearningModuleFeatures }>("/learning/features")).data,

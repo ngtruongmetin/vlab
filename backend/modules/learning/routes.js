@@ -451,9 +451,17 @@ router.get("/lesson-teasers", async (req, res, next) => {
   if (req.session.user) return res.json({ lessons: [] })
   try {
     const { rows } = await pool.query(
-      "SELECT slug, title, published_at FROM lessons WHERE status = 'published' AND visibility = 'authenticated' ORDER BY published_at DESC NULLS LAST, updated_at DESC LIMIT 100"
+      "SELECT id, slug, title, summary, grade, cover_image, published_at FROM lessons WHERE status = 'published' AND visibility = 'authenticated' ORDER BY published_at DESC NULLS LAST, updated_at DESC LIMIT 100"
     )
-    res.json({ lessons: rows.map((row) => ({ slug: row.slug, title: row.title, publishedAt: row.published_at })) })
+    res.json({ lessons: rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      summary: row.summary,
+      grade: row.grade,
+      coverUrl: row.cover_image ? `/api/learning/lessons/${row.slug}/cover` : null,
+      publishedAt: row.published_at,
+    })) })
   } catch (error) { next(error) }
 })
 
@@ -477,7 +485,8 @@ router.get("/lessons/:slug", async (req, res, next) => {
 router.get("/lessons/:slug/cover", async (req, res, next) => {
   try {
     const lesson = await fetchLesson("l.slug = $1", req.params.slug)
-    if (!lesson || !lesson.cover_image || !(await userCanAccessLesson(learnerViewUser(req.session.user), lesson))) {
+    const teaserCoverAllowed = !req.session.user && lesson?.status === "published" && lesson.visibility === "authenticated"
+    if (!lesson || !lesson.cover_image || (!teaserCoverAllowed && !(await userCanAccessLesson(learnerViewUser(req.session.user), lesson)))) {
       return res.status(404).end()
     }
     const filename = path.basename(lesson.cover_image)
