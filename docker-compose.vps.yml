@@ -27,6 +27,8 @@ services:
       SEED_TEACHER_USERNAME: ${SEED_TEACHER_USERNAME}
       SEED_TEACHER_PASSWORD: ${SEED_TEACHER_PASSWORD}
       SEED_TEACHER_NAME: ${SEED_TEACHER_NAME}
+    volumes:
+      - learning-uploads:/app/assets/learning
     depends_on:
       postgres:
         condition: service_healthy
@@ -67,5 +69,6 @@ services:
 
 volumes:
   postgres-data:
+  learning-uploads:
   caddy-data:
   caddy-config:

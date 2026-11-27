@@ -703,7 +703,14 @@ router.get("/resources/:id/download", async (req, res, next) => {
     let resource = null
     for (const candidate of rows) if (candidate.kind === "file" && await userCanAccessLesson(learnerViewUser(req.session.user), candidate)) { resource = candidate; break }
     if (!resource || resource.kind !== "file" || !(await userCanAccessLesson(learnerViewUser(req.session.user), resource))) return res.status(404).json({ error: "Không tìm thấy học liệu." })
-    return res.download(path.join(uploadsDir, resource.storage_filename), normalizeOriginalFilename(resource.original_filename))
+    const filepath = path.join(uploadsDir, resource.storage_filename)
+    try {
+      await fs.promises.access(filepath, fs.constants.R_OK)
+    } catch (error) {
+      if (error.code === "ENOENT") return res.status(404).json({ error: "Tệp học liệu không còn trên máy chủ." })
+      throw error
+    }
+    return res.download(filepath, normalizeOriginalFilename(resource.original_filename))
   } catch (error) { return next(error) }
 })
 
