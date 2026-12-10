@@ -18,6 +18,7 @@ async function canAccessTopic(user, topic) {
   if (user?.role === "teacher") return true
   if (topic.archived_at) return false
   if (topic.status !== "published") return false
+  if (!user) return true
   if (!topic.grade) return true
   if (!user || user.role !== "student") return false
   const { rows } = await pool.query("SELECT c.id, c.grade FROM enrollments e JOIN classes c ON c.id = e.class_id WHERE e.student_id = $1", [user.id])
@@ -29,9 +30,9 @@ async function canAccessTopic(user, topic) {
 async function entryById(id) {
   const { rows } = await pool.query(
     `SELECT e.*, t.title AS topic_title, t.grade AS topic_grade, t.status AS topic_status,
-       a.display_name AS submitted_by_name, a.username AS submitted_by_username
+       COALESCE(a.display_name, e.submitted_by_name) AS submitted_by_name, a.username AS submitted_by_username
      FROM solution_entries e LEFT JOIN solution_topics t ON t.id = e.topic_id
-     JOIN accounts a ON a.id = e.submitted_by WHERE e.id = $1`, [id]
+     LEFT JOIN accounts a ON a.id = e.submitted_by WHERE e.id = $1`, [id]
   )
   return rows[0]
 }
@@ -75,7 +76,7 @@ router.get("/entries", async (req, res, next) => {
     const params = []
     let where = "WHERE e.status = 'approved' AND e.archived_at IS NULL"
     if (req.query.topicId) { params.push(Number(req.query.topicId)); where += ` AND e.topic_id = $${params.length}` }
-    const { rows } = await pool.query(`SELECT e.*, t.title AS topic_title, t.grade AS topic_grade, t.status AS topic_status, a.display_name AS submitted_by_name, a.username AS submitted_by_username FROM solution_entries e LEFT JOIN solution_topics t ON t.id = e.topic_id JOIN accounts a ON a.id = e.submitted_by ${where} ORDER BY e.approved_at DESC LIMIT 100`, params)
+    const { rows } = await pool.query(`SELECT e.*, t.title AS topic_title, t.grade AS topic_grade, t.status AS topic_status, COALESCE(a.display_name, e.submitted_by_name) AS submitted_by_name, a.username AS submitted_by_username FROM solution_entries e LEFT JOIN solution_topics t ON t.id = e.topic_id LEFT JOIN accounts a ON a.id = e.submitted_by ${where} ORDER BY e.approved_at DESC LIMIT 100`, params)
     const visible = []
     for (const entry of rows) if (await entryVisibleTo(req.session.user, entry)) visible.push(dto(entry))
     res.json({ entries: visible })
@@ -90,23 +91,24 @@ router.get("/entries/:id", async (req, res, next) => {
   } catch (error) { next(error) }
 })
 
-router.post("/entries", requireRole(["student", "teacher"]), async (req, res, next) => {
+router.post("/entries", async (req, res, next) => {
   try {
     const payload = {
       topicId: req.body?.topicId ? Number(req.body.topicId) : null, title: clean(req.body?.title, 220), problem: clean(req.body?.problem), evidence: clean(req.body?.evidence), perspectives: clean(req.body?.perspectives), solution: clean(req.body?.solution), actionSteps: clean(req.body?.actionSteps), followUp: clean(req.body?.followUp, 1000), avoidNote: clean(req.body?.avoidNote, 1000), sourceNote: clean(req.body?.sourceNote, 1000),
     }
-    if (!payload.topicId || !payload.problem || !payload.evidence || !payload.solution || !payload.actionSteps) return res.status(400).json({ error: "Hãy chọn chủ đề và hoàn thành quá trình 1 đến 4." })
+    const anonymousName = clean(req.body?.submittedByName, 160)
+    if (!payload.topicId || !payload.problem || !payload.evidence || !payload.solution || !payload.actionSteps || (!req.session.user && !anonymousName)) return res.status(400).json({ error: "Tên người gửi, chủ đề và các nội dung bắt buộc không được để trống." })
     if (hasSensitiveData(Object.values(payload).filter((item) => typeof item === "string").join(" "))) return res.status(400).json({ error: "Không đưa số điện thoại, email hoặc đường dẫn nhận diện vào nội dung." })
     if (payload.topicId) { const { rows } = await pool.query("SELECT * FROM solution_topics WHERE id = $1", [payload.topicId]); if (!rows[0] || !(await canAccessTopic(req.session.user, rows[0]))) return res.status(403).json({ error: "Không thể gửi vào chủ đề này." }) }
-    const isTeacher = req.session.user.role === "teacher"
+    const isTeacher = req.session.user?.role === "teacher"
     const code = `HGP-${new Date().getFullYear()}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`
     const { rows } = await pool.query(
-      `INSERT INTO solution_entries (public_code, topic_id, submitted_by, title, problem, evidence, perspectives, solution, action_steps, follow_up, avoid_note, source_note, status, approved_at, approved_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
-      [code, payload.topicId, req.session.user.id, payload.title, payload.problem, payload.evidence, payload.perspectives, payload.solution, payload.actionSteps, payload.followUp, payload.avoidNote, payload.sourceNote, isTeacher ? "approved" : "pending", isTeacher ? new Date() : null, isTeacher ? req.session.user.id : null]
+      `INSERT INTO solution_entries (public_code, topic_id, submitted_by, submitted_by_name, title, problem, evidence, perspectives, solution, action_steps, follow_up, avoid_note, source_note, status, approved_at, approved_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+      [code, payload.topicId, req.session.user?.id || null, req.session.user ? null : anonymousName, payload.title, payload.problem, payload.evidence, payload.perspectives, payload.solution, payload.actionSteps, payload.followUp, payload.avoidNote, payload.sourceNote, isTeacher ? "approved" : "pending", isTeacher ? new Date() : null, isTeacher ? req.session.user.id : null]
     )
     await pool.query("INSERT INTO solution_entry_revisions (entry_id, revision_number, problem, evidence, solution, action_steps, follow_up, status, reviewed_by, reviewed_at) VALUES ($1,1,$2,$3,$4,$5,$6,$7,$8,$9)", [rows[0].id, payload.problem, payload.evidence, payload.solution, payload.actionSteps, payload.followUp, isTeacher ? "approved" : "pending", isTeacher ? req.session.user.id : null, isTeacher ? new Date() : null])
-    res.status(201).json({ entry: dto(rows[0], true) })
+    res.status(201).json({ entry: dto({ ...rows[0], submitted_by_name: req.session.user?.displayName || anonymousName }, true) })
   } catch (error) { next(error) }
 })
 
@@ -176,7 +178,7 @@ router.put("/teacher/comments/:id/status", async (req, res, next) => {
 
 router.get("/teacher/entries", async (_req, res, next) => {
   try {
-    const { rows } = await pool.query("SELECT e.*, t.title AS topic_title, a.display_name AS submitted_by_name, a.username AS submitted_by_username FROM solution_entries e LEFT JOIN solution_topics t ON t.id = e.topic_id JOIN accounts a ON a.id = e.submitted_by WHERE e.archived_at IS NULL ORDER BY CASE e.status WHEN 'pending' THEN 0 WHEN 'changes_requested' THEN 1 ELSE 2 END, e.updated_at DESC")
+    const { rows } = await pool.query("SELECT e.*, t.title AS topic_title, COALESCE(a.display_name, e.submitted_by_name) AS submitted_by_name, a.username AS submitted_by_username FROM solution_entries e LEFT JOIN solution_topics t ON t.id = e.topic_id LEFT JOIN accounts a ON a.id = e.submitted_by WHERE e.archived_at IS NULL ORDER BY CASE e.status WHEN 'pending' THEN 0 WHEN 'changes_requested' THEN 1 ELSE 2 END, e.updated_at DESC")
     const entries = await Promise.all(rows.map(async (item) => dto(item, true, await latestRevision(item.id))))
     res.json({ entries })
   } catch (error) { next(error) }

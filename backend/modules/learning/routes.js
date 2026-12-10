@@ -694,7 +694,7 @@ router.put("/writing-cards/:id/accept", requireRole(["student"]), async (req, re
   try { const { rows } = await pool.query("UPDATE lesson_writing_cards c SET accepted_at = CASE WHEN accepted_at IS NULL THEN NOW() ELSE NULL END, updated_at = NOW() FROM lesson_writing_drafts d WHERE c.id = $1 AND c.draft_id = d.id AND d.student_id = $2 RETURNING c.*", [req.params.id, req.session.user.id]); if (!rows[0]) return res.status(404).json({ error: "Không tìm thấy thẻ góp ý." }); res.json({ card: rows[0] }) } catch (error) { next(error) }
 })
 
-router.get("/resources/:id/download", async (req, res, next) => {
+router.get("/resources/:id/download", requireLogin, async (req, res, next) => {
   try {
     const { rows } = await pool.query(
       `SELECT r.*, l.status, l.visibility, l.grade FROM resources r LEFT JOIN resource_lessons rl ON rl.resource_id = r.id JOIN lessons l ON l.id = COALESCE(r.lesson_id, rl.lesson_id) WHERE r.id = $1 AND r.archived_at IS NULL`,

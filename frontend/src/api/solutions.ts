@@ -2,7 +2,7 @@ import api from "./api"
 
 export type SolutionEntry = { id: number; publicCode: string; topicId: number | null; topicTitle: string | null; title: string; problem: string; evidence: string; perspectives: string; solution: string; actionSteps: string; followUp: string; avoidNote: string; sourceNote: string; categories: string[]; status: string; featured: boolean; approvedAt: string | null; createdAt: string; updatedAt: string; submittedBy?: number; submittedByName?: string; submittedByUsername?: string; teacherNote?: string }
 export type SolutionTopic = { id: number; title: string; grade: number | null }
-export type SolutionPayload = { topicId?: number | null; title: string; problem: string; evidence: string; perspectives: string; solution: string; actionSteps: string; followUp: string; avoidNote: string; sourceNote: string; safetyChecked: boolean }
+export type SolutionPayload = { topicId?: number | null; title: string; submittedByName?: string; problem: string; evidence: string; perspectives: string; solution: string; actionSteps: string; followUp: string; avoidNote: string; sourceNote: string; safetyChecked: boolean }
 export type SolutionComment = { id: number; parent_id: number | null; body: string; status: "visible" | "hidden" | "deleted"; account_id: number; display_name: string; created_at: string }
 
 export const solutionsApi = {

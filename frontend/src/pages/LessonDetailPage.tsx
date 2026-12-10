@@ -170,7 +170,7 @@ export function LessonDetailPage() {
                         <small>{resource.description || "Mở liên kết"}</small>
                       </span>
                     </a>
-                  ) : (
+                  ) : user ? (
                     <a
                       key={resource.id}
                       className="resource-item"
@@ -186,6 +186,12 @@ export function LessonDetailPage() {
                         </small>
                       </span>
                     </a>
+                  ) : (
+                    <div key={resource.id} className="resource-item resource-item-locked">
+                      <DownloadSimple size={20} />
+                      <span><strong>{resource.title}</strong><small>{resource.description || resource.original_filename}</small></span>
+                      <Link to="/dang-nhap">Đăng nhập để tải</Link>
+                    </div>
                   )
                 )}
               </div>

@@ -205,7 +205,8 @@ CREATE TABLE IF NOT EXISTS solution_entries (
   id BIGSERIAL PRIMARY KEY,
   public_code VARCHAR(32) NOT NULL UNIQUE,
   topic_id BIGINT REFERENCES solution_topics(id) ON DELETE SET NULL,
-  submitted_by BIGINT NOT NULL REFERENCES accounts(id),
+  submitted_by BIGINT REFERENCES accounts(id),
+  submitted_by_name VARCHAR(160),
   title VARCHAR(220) NOT NULL,
   problem TEXT NOT NULL,
   evidence TEXT NOT NULL DEFAULT '',
@@ -226,6 +227,8 @@ CREATE TABLE IF NOT EXISTS solution_entries (
 );
 
 ALTER TABLE solution_entries ADD COLUMN IF NOT EXISTS archived_at TIMESTAMPTZ;
+ALTER TABLE solution_entries ALTER COLUMN submitted_by DROP NOT NULL;
+ALTER TABLE solution_entries ADD COLUMN IF NOT EXISTS submitted_by_name VARCHAR(160);
 
 CREATE INDEX IF NOT EXISTS solution_entries_browse_idx ON solution_entries (status, featured, approved_at DESC);
 CREATE INDEX IF NOT EXISTS solution_entries_topic_idx ON solution_entries (topic_id, status, updated_at DESC);
